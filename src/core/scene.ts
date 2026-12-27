@@ -1,0 +1,66 @@
+// Walks an Inventor scene graph and lists all shapes with their world matrix.
+// As in Open Inventor, a Separator restores transform and color, a Group does not.
+import type { IvNode } from "./iv.ts";
+import { identity, multiply, rotation, translation, type Mat4, type Vec3 } from "./math.ts";
+
+export type Override = Record<string, number[]>;
+
+export type Shape = { matrix: Mat4; color: Vec3 } & (
+  | { kind: "cube"; width: number; height: number; depth: number }
+  | { kind: "cylinder"; radius: number; height: number }
+  | { kind: "text"; text: string }
+);
+
+export function flatten(root: IvNode, overrides: Record<string, Override> = {}, start: Mat4 = identity()): Shape[] {
+  const shapes: Shape[] = [];
+  let matrix = start;
+  let color: Vec3 = [0.8, 0.8, 0.8];
+
+  function visit(node: IvNode): void {
+    const fields = { ...node.fields, ...(node.name ? overrides[node.name] : undefined) };
+    const numbers = (name: string, fallback: number[]): number[] => (fields[name] as number[] | undefined) ?? fallback;
+    const one = (name: string, fallback: number): number => numbers(name, [fallback])[0];
+
+    switch (node.type) {
+      case "Separator": {
+        const saved = { matrix, color };
+        node.children.forEach(visit);
+        ({ matrix, color } = saved);
+        break;
+      }
+      case "Group":
+        node.children.forEach(visit);
+        break;
+      case "Translation": {
+        const [x, y, z] = numbers("translation", [0, 0, 0]);
+        matrix = multiply(matrix, translation(x, y, z));
+        break;
+      }
+      case "Rotation": {
+        const [x, y, z, angle] = numbers("rotation", [0, 0, 1, 0]);
+        matrix = multiply(matrix, rotation([x, y, z], angle));
+        break;
+      }
+      case "BaseColor":
+        color = numbers("rgb", color) as Vec3;
+        break;
+      case "Material":
+        color = numbers("diffuseColor", color) as Vec3;
+        break;
+      case "Cube":
+        shapes.push({ kind: "cube", matrix, color, width: one("width", 2), height: one("height", 2), depth: one("depth", 2) });
+        break;
+      case "Cylinder":
+        shapes.push({ kind: "cylinder", matrix, color, radius: one("radius", 1), height: one("height", 2) });
+        break;
+      case "Text3":
+        shapes.push({ kind: "text", matrix, color, text: String(fields.string?.[0] ?? "") });
+        break;
+      default:
+        throw new Error(`Unsupported node ${node.type}`);
+    }
+  }
+
+  visit(root);
+  return shapes;
+}

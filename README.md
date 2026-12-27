@@ -12,23 +12,38 @@ environment and put it down at a chosen place. The original was written in C++ w
 ran on a Silicon Graphics O2 and on Windows 95.
 
 ## Status
-Phase 0 (plan) is done. Phase 1 (moving B.A.R.T free-standing) has started: the joints and their
-limits are implemented and tested (`npm test`, Node 22). All phases and decisions are listed in
-[ToDo.md](ToDo.md).
+Phase 1 is implemented and waiting for testing: B.A.R.T stands free on the floor, drives, turns on
+its rotation foot and moves all five joints within their limits. All phases and decisions are listed
+in [ToDo.md](ToDo.md).
 
-## Controls (planned for Phase 1, same keys as the original)
+## Build
+```
+npm install
+npm test        # core tests, Node 22
+npm run check   # type check
+npm run build   # creates dist/BART.html
+```
+
+## Controls (same keys as the original)
 | Key | Action |
 |---|---|
-| M | manual mode |
-| J, then 1–5 | select a joint |
-| ← → | move the selected joint |
-| R | move the robot |
+| R | move the robot (selected at start) |
 | ↑ ↓ | forward and backward |
 | ← → | turn (the rotation foot extends first) |
+| J, then 1–5 | select a joint |
+| ← → | move the selected joint |
+| M | manual mode, nothing selected |
 | X | arm back to its home position |
 | V | camera: overview or robot view |
 
-## Technology (planned)
+All functions are also available as buttons. In the overview, drag to rotate and scroll to zoom.
+
+## Differences from the original
+- The robot is selected at start, the original needs M and R first
+- The overview camera follows the robot
+- The exit key E is gone
+
+## Technology
 - TypeScript, esbuild builds a single file, `dist/BART.html`
-- Core without DOM (IV parser, joints, movement), tested with node:test
-- 3D with three.js, the robot model comes from the original `bart.iv`
+- Core without DOM in `src/core` (IV reader, scene, joints, movement), tested with node:test
+- 3D with three.js, the robot model is read from the original `bart.iv`

@@ -3,6 +3,15 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "node build.mjs",
+    "check": "tsc",
     "test": "node --experimental-strip-types --test \"test/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "esbuild": "^0.28.2",
+    "three": "^0.188.0",
+    "typescript": "^7.1.2"
   }
 }
