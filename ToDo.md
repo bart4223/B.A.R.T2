@@ -1,0 +1,51 @@
+# B.A.R.T – Rebuild  ·  Status: Phase 1 in progress (free-standing B.A.R.T)
+
+Author: Bart4223
+Original: https://github.com/bart4223/B.A.R.T (C++ / Open Inventor, 1999/2000) and the diploma thesis of 7 March 2000
+
+## Goal
+B.A.R.T runs again: a mobile robot with an arm that moves in an unknown environment, picks up a
+marked object and puts it down at a chosen place. As a Mac app.
+
+## Scope
+- The original first: same dimensions, same labyrinths, same algorithms, same controls
+- The open points from chapter 8 of the thesis (detection in 3D space, inclined planes, holes) come later
+
+## Technology
+- TypeScript, esbuild builds a single HTML file (dist/BART.html)
+- Core without DOM (IV parser, world, collision, kinematics, planning), tested with node:test
+- 3D with three.js
+- The original IV files are read directly, textures are converted from SGI format to PNG
+- Based on src/x86 and src/Unix (differences are checked in Phase 1)
+
+## What the original contains
+- Code: main, control, ability, objects
+- Robot: bart.iv; terminal and menus: terminal.iv, screen_*.iv; draggers: *_dragger.iv
+- 22 labyrinths (laby1–10, laby+1–12), 8 textures
+
+## Phases and milestones
+As in the original, the free-standing robot comes first, then its environment.
+
+| Phase | Content | Milestone | Status |
+|---|---|---|---|
+| 0 | Read the original, plan | Plan agreed | done |
+| 1 | Free-standing B.A.R.T: model from bart.iv, five joints with limits, driving, turning with the rotation foot, keyboard, both cameras | B.A.R.T can be moved freely | started (joints) |
+| 2 | Kinematics: forward and inverse, ball as target (dragger) | Pick up and put down the ball | open |
+| 3 | Labyrinths: load IV files, collision | All 22 labyrinths, drivable by hand | open |
+| 4 | Cave explorer, cave explorer+, Pledge, Bug, Corner | Examples from chapter 7 reproduced | open |
+| 5 | Terminal window as in the original, console, modern look, dark mode, labyrinth editor | Fully usable | open |
+| 6 | README, wiki with one GIF per phase | Published | open |
+
+## Found in the old code
+| Place | Finding | Fix |
+|---|---|---|
+| Rotation_Koord | The angle is never set for points exactly in +X direction (dy = 0, dx > 0) | use atan2 |
+| Load_Labyrinth | The 10-character buffer is one too small for "laby+10.iv" to "laby+12.iv" | gone in the rebuild |
+| Calculate_Tool_Point_IKP | c3 = 0 (elbow at 90°) is rejected as unsolvable | fix, with test |
+| Reset_Robot_Joints | Joint 4 takes the shortest way back and can turn through its blocked range | fixed in src/core/joints.ts, with test |
+| Test_Calculate_Arm_Parameters | Joint 3 is also allowed in a mirrored range around π, only the arm length is checked | fixed in src/core/joints.ts |
+| Cave explorer+, Pledge | The angle counter is a floating point number compared exactly with 0 | use a tolerance or count rotation steps |
+
+## Decisions
+- Errors in the original are fixed and documented in the table above
+- The free-standing robot comes first, the labyrinths later
