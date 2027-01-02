@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FOOT_IN, FOOT_OUT, createRobot, drive, moveJoint, isBusy, lift, tick, turn, type Robot } from "../src/core/robot.ts";
+import { FOOT_IN, FOOT_OUT, createRobot, drive, moveJoint, isBusy, lift, tick, tickArm, tickRobot, turn, type Robot } from "../src/core/robot.ts";
 
 function settle(robot: Robot): void {
   for (let i = 0; i < 100 && isBusy(robot); i++) tick(robot);
@@ -64,4 +64,14 @@ test("a joint stops exactly at a right angle and pauses there", () => {
   for (let i = 0; i < 20; i++) tick(robot);
   moveJoint(robot, 0, 1);
   assert.ok(robot.joints[0] > Math.PI / 2);
+});
+
+test("the arm and the robot have their own timers", () => {
+  const robot = createRobot();
+  moveJoint(robot, 0, 1);
+  robot.homing = true;
+  for (let i = 0; i < 100; i++) tickRobot(robot);
+  assert.notEqual(robot.joints[0], createRobot().joints[0]); // the robot timer leaves the arm alone
+  for (let i = 0; i < 100; i++) tickArm(robot);
+  assert.equal(robot.joints[0], createRobot().joints[0]);
 });

@@ -1,4 +1,4 @@
-# B.A.R.T – Rebuild  ·  Status: Phase 3 done (labyrinths)
+# B.A.R.T – Rebuild  ·  Status: Phase 4 ready for testing (searches)
 
 Author: Bart4223
 Original: https://github.com/bart4223/B.A.R.T (C++ / Open Inventor, 1999/2000) and the diploma thesis of 7 March 2000
@@ -33,7 +33,7 @@ As in the original, the free-standing robot comes first, then its environment.
 | 2 | Kinematics: forward and inverse, ball as target (dragger) | Pick up and put down the ball | done |
 | 2b | Extra: arm avoids collisions with the robot and the ball (switch) | The arm grips without touching anything | done |
 | 3 | Labyrinths: load IV files, collision | All 22 labyrinths, drivable by hand | done |
-| 4 | Cave explorer, cave explorer+, Pledge, Bug, Corner | Examples from chapter 7 reproduced | open |
+| 4 | Cave explorer, cave explorer+, Pledge, Bug, Corner | Examples from chapter 7 reproduced | ready for testing |
 | 5 | Terminal window as in the original, console, labyrinth editor (modern look and dark mode already done in phase 1) | Fully usable | open |
 | 6 | README, wiki with one GIF per phase | Published | open |
 
@@ -49,7 +49,8 @@ As in the original, the free-standing robot comes first, then its environment.
 | Set_Point_Matrix | The height ignores that the rotation foot lifts the robot | lift is subtracted, with test |
 | Calculate_Tool_Koord | acos(cos(θ2+θ3)) loses the sign of the angle | the angles are added directly |
 | Calculate_Tool_Point_IKP | Solutions under the chassis are accepted, the arm goes through the robot | refused |
-| Cave explorer+, Pledge | The angle counter is a floating point number compared exactly with 0 | use a tolerance or count rotation steps |
+| Cave explorer+, Pledge | The angle counter is a floating point number compared exactly with 0 | tolerance, in src/core/search.ts, with test |
+| Calculate_Turn_Point | Each object is treated on its own, shared corners are looked up by exact equality; at a corner the order of the objects can decide wrongly (thesis 7.2.2) | the joined outlines of all walls are followed |
 
 ## Decisions
 - Errors in the original are fixed and documented in the table above

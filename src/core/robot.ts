@@ -4,6 +4,7 @@ import { BALL_RADIUS, PUT_DISTANCE, above, grip, underRobot, world, type Spot } 
 import type { Box } from "./collision.ts";
 import { ROBOT_RADIUS, blocked, deepest, type Obstacle } from "./labyrinth.ts";
 import { plan } from "./planner.ts";
+import { TARGET_DISTANCE, search, type Algorithm, type Move, type Point, type Side } from "./search.ts";
 import type { Base } from "./kinematics.ts";
 import { multiply, rotation, translation, type Mat4 } from "./math.ts";
 import type { Override } from "./scene.ts";
@@ -22,21 +23,33 @@ export interface Robot {
   foot: number; // length of the foot leg, FOOT_IN ... FOOT_OUT
   footMotion: "extending" | "retracting" | null;
   rest: number; // ticks left of the pause after turning onto a right angle by hand
+  armRest: number; // the same for a joint
   joints: number[];
   homing: boolean;
   ball: Spot; // where the ball lies, ignored while it is carried
   carrying: boolean;
   // way of the arm while it grips: the ball changes hands at pose number gripAt
   task: { action: "take" | "put"; path: number[][]; next: number; gripAt: number; spot: Spot } | null;
-  speed: number; // factor on all movements, the timer runs this much faster
+  speed: number; // factor on driving, turning and the foot: their timer runs this much faster
+  armSpeed: number; // the same for the joints and the arm
   avoid: boolean; // move the arm around the robot and the ball
   chassis: Box[];
   walls: Obstacle[]; // the loaded labyrinth, empty without one
+  target: Point; // where the searches have to get to
+  search: Search | null;
+  message: string | null; // how the last search ended
+}
+
+export interface Search {
+  algorithm: Algorithm;
+  moves: Generator<Move, string>;
+  move: Move | null; // the movement under way
 }
 
 export function createRobot(chassis: Box[] = [], avoid = false, walls: Obstacle[] = []): Robot {
-  return { x: 0, y: 0, heading: Math.PI / 2, foot: FOOT_IN, footMotion: null, rest: 0, joints: [...HOME], homing: false,
-    ball: { x: 55, y: 40 }, carrying: false, task: null, speed: 1, avoid, chassis, walls };
+  return { x: 0, y: 0, heading: Math.PI / 2, foot: FOOT_IN, footMotion: null, rest: 0, armRest: 0, joints: [...HOME], homing: false,
+    ball: { x: 55, y: 40 }, carrying: false, task: null, speed: 1, armSpeed: 1, avoid, chassis, walls,
+    target: { x: 0, y: 600 }, search: null, message: null };
 }
 
 // A new robot in a labyrinth: as near to the middle as it fits, the ball on a free spot beside it
@@ -60,7 +73,7 @@ export function enter(walls: Obstacle[], chassis: Box[] = [], avoid = false): Ro
 }
 
 export function isBusy(robot: Robot): boolean {
-  return robot.footMotion !== null || robot.homing || robot.task !== null;
+  return robot.footMotion !== null || robot.homing || robot.task !== null || robot.search !== null;
 }
 
 // Driving needs the foot retracted. If it is out, the first command retracts it.
@@ -93,10 +106,10 @@ export function turn(robot: Robot, direction: 1 | -1): void {
 }
 
 export function moveJoint(robot: Robot, index: number, direction: 1 | -1): void {
-  if (isBusy(robot) || robot.rest > 0) return;
+  if (isBusy(robot) || robot.armRest > 0) return;
   const angle = stepJoint(index, robot.joints[index], direction);
   // at a limit nothing moves and there is nothing to pause for
-  if (angle !== robot.joints[index] && snapStep(robot.joints[index], direction, STEP_JOINT).onMark) robot.rest = Math.round(REST_TICKS * robot.speed); // the pause does not get shorter
+  if (angle !== robot.joints[index] && snapStep(robot.joints[index], direction, STEP_JOINT).onMark) robot.armRest = Math.round(REST_TICKS * robot.armSpeed); // the pause does not get shorter
   robot.joints[index] = angle;
 }
 
@@ -159,8 +172,72 @@ export function putDown(robot: Robot): string | null {
   return reachFor(robot, "put", spot);
 }
 
-// Advances the automatic movements by one timer tick
+// Starts one of the searches from where the robot stands, the arm goes home first
+export function startSearch(robot: Robot, algorithm: Algorithm, side?: () => Side): string | null {
+  if (isBusy(robot)) return "B.A.R.T is still moving";
+  if (Math.hypot(robot.target.x - robot.x, robot.target.y - robot.y) < TARGET_DISTANCE) return "B.A.R.T is already at the target";
+  const refused = home(robot);
+  if (refused) return refused;
+  const { walls, x, y, heading, target } = robot;
+  robot.rest = 0;
+  robot.message = null;
+  robot.search = { algorithm, moves: search(algorithm, { walls, x, y, heading, target: { ...target }, side }), move: null };
+  return null;
+}
+
+export function stopSearch(robot: Robot): void {
+  robot.search = null;
+}
+
+function end(robot: Robot, message: string): void {
+  robot.search = null;
+  robot.message = message;
+}
+
+// One step of the running search: turning needs the foot out, driving needs it in
+function advance(robot: Robot, running: Search): void {
+  if (!running.move) {
+    const next = running.moves.next();
+    if (next.done) return end(robot, next.value);
+    running.move = next.value;
+  }
+  const move = running.move;
+  if ("turn" in move) {
+    if (robot.foot < FOOT_OUT) {
+      robot.footMotion = "extending";
+      return;
+    }
+    const step = Math.sign(move.turn) * Math.min(STEP_ROTATION, Math.abs(move.turn));
+    robot.heading += step;
+    move.turn -= step;
+    if (move.turn === 0) running.move = null;
+    return;
+  }
+  if (robot.foot > FOOT_IN) {
+    robot.footMotion = "retracting";
+    return;
+  }
+  const left = Math.hypot(move.to.x - robot.x, move.to.y - robot.y);
+  if (left <= STEP_TRANSLATION) {
+    robot.x = move.to.x;
+    robot.y = move.to.y;
+    robot.heading = move.heading; // no rounding errors add up
+    running.move = null;
+  } else {
+    robot.x += (STEP_TRANSLATION * (move.to.x - robot.x)) / left;
+    robot.y += (STEP_TRANSLATION * (move.to.y - robot.y)) / left;
+  }
+  if (Math.hypot(robot.target.x - robot.x, robot.target.y - robot.y) < TARGET_DISTANCE) end(robot, "Target reached");
+}
+
+// Advances all automatic movements by one timer tick
 export function tick(robot: Robot): void {
+  tickArm(robot);
+  tickRobot(robot);
+}
+
+// The two timers: the arm and the robot itself can run at different speeds
+export function tickRobot(robot: Robot): void {
   if (robot.rest > 0) robot.rest--;
   if (robot.footMotion === "extending") {
     robot.foot++;
@@ -169,6 +246,12 @@ export function tick(robot: Robot): void {
     robot.foot--;
     if (robot.foot <= FOOT_IN) robot.footMotion = null;
   }
+  // a search waits until the arm is home
+  if (!robot.footMotion && robot.search && !robot.task && !robot.homing) advance(robot, robot.search);
+}
+
+export function tickArm(robot: Robot): void {
+  if (robot.armRest > 0) robot.armRest--;
   const task = robot.task;
   if (task) {
     const pose = task.path[task.next];

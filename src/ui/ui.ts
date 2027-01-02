@@ -7,11 +7,13 @@ import { BALL_RADIUS, REACH_MAX, REACH_MIN, grip } from "../core/ball.ts";
 import { chassisBoxes } from "../core/collision.ts";
 import { toolPosition } from "../core/kinematics.ts";
 import { flatten, type Shape } from "../core/scene.ts";
-import { TICK_MS, base, createRobot, drive, enter, home, isBusy, lift, moveJoint, placement, pose, putDown, take, tick, turn, type Robot } from "../core/robot.ts";
+import { TICK_MS, base, createRobot, drive, enter, home, isBusy, lift, moveJoint, placement, pose, putDown, take, startSearch, stopSearch, tickArm, tickRobot, turn, type Robot } from "../core/robot.ts";
 import { drawIcon } from "./icon.ts";
 import { LABYRINTHS, TEXTURES } from "./labyrinths.ts";
 import { blocked, obstacles } from "../core/labyrinth.ts";
 import { parseIv } from "../core/iv.ts";
+import { EXAMPLES } from "../core/examples.ts";
+import type { Algorithm } from "../core/search.ts";
 
 const bart = parseIv(bartSource);
 const chassis = chassisBoxes(bart);
@@ -196,6 +198,34 @@ pennant.position.set(7, 0, 45);
 const flag = new THREE.Group().add(pole, pennant);
 scene.add(ball, flag);
 
+// The target of the searches, a red mark on the floor
+const disc = part(new THREE.CylinderGeometry(14, 14, 2, 40).rotateX(Math.PI / 2), 0xe02020);
+const dot = part(new THREE.CylinderGeometry(5, 5, 2.4, 24).rotateX(Math.PI / 2), 0xffffff);
+const mark = new THREE.Group().add(disc, dot);
+scene.add(mark);
+
+// The way of the last search
+const TRAIL_POINTS = 20000;
+const trailPoints = new THREE.BufferAttribute(new Float32Array(TRAIL_POINTS * 3), 3);
+const trail = new THREE.Line(new THREE.BufferGeometry().setAttribute("position", trailPoints), new THREE.LineBasicMaterial({ color: 0xff8c1a }));
+trail.frustumCulled = false;
+let trailLength = 0;
+scene.add(trail);
+
+function record(always = false): void {
+  const last = trailLength - 1;
+  if (!always && Math.hypot(robot.x - trailPoints.getX(last), robot.y - trailPoints.getY(last)) < 4) return;
+  if (trailLength === TRAIL_POINTS) return;
+  trailPoints.setXYZ(trailLength++, robot.x, robot.y, 1);
+  trailPoints.needsUpdate = true;
+  trail.geometry.setDrawRange(0, trailLength);
+}
+
+function clearTrail(): void {
+  trailLength = 0;
+  trail.geometry.setDrawRange(0, 0);
+}
+
 // Ring in which the arm reaches the ball, shown after a refused grip
 const ring = new THREE.Mesh(
   new THREE.RingGeometry(REACH_MIN, REACH_MAX, 72),
@@ -205,6 +235,19 @@ ring.position.z = 0.4;
 scene.add(ring);
 let notice = "";
 let noticeEnd = 0;
+
+const algorithm = $<HTMLSelectElement>("algorithm");
+const exampleSelect = $<HTMLSelectElement>("example");
+for (const { name } of EXAMPLES) exampleSelect.add(new Option(name, name));
+
+// Starts the chosen search, or stops the running one
+function searchButton(): void {
+  if (robot.search) return stopSearch(robot);
+  grab((robot) => startSearch(robot, algorithm.value as Algorithm));
+  if (!robot.search) return;
+  clearTrail();
+  record(true);
+}
 
 // An arrow that stays pressed while the robot drives, see "Latch arrows"
 let latched: string | null = null;
@@ -229,11 +272,12 @@ function place(): void {
     const held = multiply(marks.TOOL_SYSTEM, translation(0, 0, BALL_RADIUS));
     ball.position.set(held[12], held[13], held[14]);
   } else ball.position.set(robot.ball.x, robot.ball.y, BALL_RADIUS);
+  mark.position.set(robot.target.x, robot.target.y, 1);
   flag.position.set(robot.ball.x, robot.ball.y, 0);
   flag.visible = !robot.carrying && !robot.task;
   ring.position.x = robot.x;
   ring.position.y = robot.y;
-  ring.visible = performance.now() < noticeEnd && !robot.carrying;
+  ring.visible = performance.now() < noticeEnd && /out of reach|cannot reach/.test(notice) && !robot.carrying;
 }
 
 // The overview camera follows the robot without changing its angle
@@ -242,6 +286,7 @@ let followY = robot.y;
 
 function camera(): THREE.PerspectiveCamera {
   const step = new THREE.Vector3(robot.x - followX, robot.y - followY, 0);
+  if (robot.search && robot.walls.length) step.set(0, 0, 0); // the labyrinth stays in view while it is searched
   overview.position.add(step);
   controls.target.add(step);
   followX = robot.x;
@@ -263,6 +308,7 @@ function status(): void {
     tool: toolPosition(robot.joints, base(robot)).map((v) => v.toFixed(0)).join(" / "),
     arm: robot.homing || (task && task.next > task.gripAt) ? "going home" : task ? "gripping" : "ready",
     ballState: robot.carrying ? "carried" : grip(robot.ball, base(robot)) ? "in reach" : "out of reach",
+    searchState: robot.search ? robot.search.algorithm : "off",
     notice: performance.now() < noticeEnd ? notice : "",
   };
   for (const [id, text] of Object.entries(rows)) if ($(id).textContent !== text) $(id).textContent = text;
@@ -276,8 +322,10 @@ function status(): void {
   $("camera").setAttribute("aria-pressed", String(robotView));
   $<HTMLButtonElement>("take").disabled = robot.carrying || isBusy(robot);
   $<HTMLButtonElement>("put").disabled = !robot.carrying || isBusy(robot);
+  $("search").textContent = robot.search ? "Stop" : "Start";
   $("hint").textContent =
-    target === "robot" ? "Arrow keys drive and turn the robot"
+    robot.search ? "Space or Esc stops the search"
+    : target === "robot" ? "Arrows drive and turn, 1–5 start a search"
     : target === "joint" ? `← → move joint ${joint + 1}`
     : "Press R for the robot or J for the joints";
 }
@@ -335,7 +383,8 @@ addEventListener("keydown", (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   if (event.target instanceof HTMLSelectElement) return; // the open list handles its own keys
-  if (latched && (key === " " || key === "Escape")) latched = null;
+  if (robot.search && (key === " " || key === "Escape")) stopSearch(robot);
+  else if (latched && (key === " " || key === "Escape")) latched = null;
   else if (key.startsWith("Arrow") && latching()) {
     if (!event.repeat) latch(key);
   } else if (key.startsWith("Arrow")) {
@@ -345,8 +394,11 @@ addEventListener("keydown", (event) => {
   else if (key === "r") target = "robot";
   else if (key === "j") target = "joint";
   else if (key >= "1" && key <= "5") {
-    if (target !== "joint") return;
-    joint = Number(key) - 1;
+    if (target === "joint") joint = Number(key) - 1;
+    else if (target === "robot" && !event.repeat && !robot.search) {
+      algorithm.value = algorithm.options[Number(key) - 1].value;
+      searchButton();
+    } else return;
   } else if (key === "x") grab(home);
   else if (key === "c") avoidBox.click();
   else if (key === "v") robotView = !robotView;
@@ -377,23 +429,29 @@ addEventListener("keyup", (event) => {
   if (event.key === held?.key) release();
 });
 
-const speedSelect = $<HTMLSelectElement>("speed");
-try {
-  const saved = localStorage.getItem("bart.speed");
-  if ([...speedSelect.options].some((option) => option.value === saved)) speedSelect.value = saved!;
-} catch {
-  // storage is optional, normal speed is the default
-}
-robot.speed = Number(speedSelect.value);
-speedSelect.addEventListener("change", () => {
-  robot.speed = Number(speedSelect.value);
+// Two speeds: one for the robot and one for its arm, both remembered
+function speedChoice(id: string, key: string, apply: (speed: number) => void): HTMLSelectElement {
+  const select = $<HTMLSelectElement>(id);
   try {
-    localStorage.setItem("bart.speed", speedSelect.value);
+    const saved = localStorage.getItem(key);
+    if ([...select.options].some((option) => option.value === saved)) select.value = saved!;
   } catch {
-    // not saved, the speed still changes
+    // storage is optional, normal speed is the default
   }
-  speedSelect.blur();
-});
+  apply(Number(select.value));
+  select.addEventListener("change", () => {
+    apply(Number(select.value));
+    try {
+      localStorage.setItem(key, select.value);
+    } catch {
+      // not saved, the speed still changes
+    }
+    select.blur();
+  });
+  return select;
+}
+const speedSelect = speedChoice("speed", "bart.speed", (speed) => (robot.speed = speed));
+const armSpeedSelect = speedChoice("armSpeed", "bart.armSpeed", (speed) => (robot.armSpeed = speed));
 $("robot").addEventListener("click", () => (target = "robot"));
 for (let i = 0; i < 5; i++) {
   $(`joint${i}`).addEventListener("click", () => {
@@ -420,10 +478,10 @@ avoidBox.addEventListener("change", () => {
 $("take").addEventListener("click", () => grab(take));
 $("put").addEventListener("click", () => grab(putDown));
 
-// The ball can be dragged over the floor, like the target dragger of the original
+// The ball and the target can be dragged over the floor, like the target dragger of the original
 const ray = new THREE.Raycaster();
 const ground = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
-let dragging: { x: number; y: number } | null = null; // offset between pointer and ball
+let dragging: { what: "ball" | "target"; x: number; y: number } | null = null; // x, y: offset to the pointer
 
 function floorPoint(event: PointerEvent, camera: THREE.Camera): THREE.Vector3 | null {
   const box = canvas.getBoundingClientRect();
@@ -436,10 +494,16 @@ function floorPoint(event: PointerEvent, camera: THREE.Camera): THREE.Vector3 | 
 canvas.addEventListener(
   "pointerdown",
   (event) => {
-    if (robotView || robot.carrying || robot.task || event.button !== 0) return;
+    if (robotView || event.button !== 0) return;
     const point = floorPoint(event, overview);
-    if (!point || !ray.intersectObjects([ball, pole, pennant]).length) return;
-    dragging = { x: robot.ball.x - point.x, y: robot.ball.y - point.y };
+    if (!point) return;
+    const what =
+      !robot.carrying && !robot.task && ray.intersectObjects([ball, pole, pennant]).length ? "ball"
+      : !robot.search && ray.intersectObjects([disc, dot]).length ? "target"
+      : null;
+    if (!what) return;
+    const from = what === "ball" ? robot.ball : robot.target;
+    dragging = { what, x: from.x - point.x, y: from.y - point.y };
     controls.enabled = false; // before OrbitControls sees the event
     canvas.setPointerCapture(event.pointerId);
   },
@@ -450,7 +514,9 @@ canvas.addEventListener("pointermove", (event) => {
   const point = floorPoint(event, overview);
   if (!point) return;
   const spot = { x: point.x + dragging.x, y: point.y + dragging.y };
-  if (!blocked(spot.x, spot.y, BALL_RADIUS, robot.walls)) robot.ball = spot; // not into a wall
+  if (blocked(spot.x, spot.y, BALL_RADIUS, robot.walls)) return; // not into a wall
+  if (dragging.what === "ball") robot.ball = spot;
+  else robot.target = spot;
 });
 for (const name of ["pointerup", "pointercancel"]) canvas.addEventListener(name, () => (dragging = null));
 $("camera").addEventListener("click", () => (robotView = !robotView));
@@ -459,6 +525,7 @@ function restart(): void {
   const source = LABYRINTHS[labySelect.value] ?? "";
   robot = source ? enter(obstacles(source), chassis, avoidBox.checked) : createRobot(chassis, avoidBox.checked);
   robot.speed = Number(speedSelect.value);
+  robot.armSpeed = Number(armSpeedSelect.value);
   // a labyrinth is first shown as a whole, the free robot from nearby
   if (source) {
     overview.position.set(0, -1020, 1250);
@@ -472,6 +539,8 @@ function restart(): void {
   dragging = null;
   latched = null;
   noticeEnd = 0;
+  exampleSelect.value = "";
+  clearTrail();
 }
 $("reset").addEventListener("click", restart);
 labySelect.addEventListener("change", () => {
@@ -479,6 +548,27 @@ labySelect.addEventListener("change", () => {
   restart();
   applyLook();
   labySelect.blur(); // the arrow keys belong to the robot again
+});
+
+$("search").addEventListener("click", searchButton);
+algorithm.addEventListener("change", () => algorithm.blur());
+
+// Sets up a figure of chapter 7 and starts it
+exampleSelect.addEventListener("change", () => {
+  const example = EXAMPLES.find(({ name }) => name === exampleSelect.value);
+  exampleSelect.blur();
+  if (!example) return;
+  labySelect.value = example.labyrinth;
+  buildLabyrinth(LABYRINTHS[example.labyrinth]);
+  restart();
+  exampleSelect.value = example.name;
+  applyLook();
+  Object.assign(robot, { x: example.start.x, y: example.start.y, heading: example.heading, target: { ...example.target }, ball: { x: -420, y: -420 } });
+  followX = robot.x;
+  followY = robot.y;
+  target = "robot";
+  algorithm.value = example.algorithm;
+  searchButton();
 });
 
 // Classic or modern look, each in light and dark
@@ -534,21 +624,47 @@ if (typeof claude?.use === "function") {
     .catch(console.error);
 }
 
-let last = performance.now();
-let pending = 0;
-let ticks = 0;
-renderer.setAnimationLoop((now: number) => {
-  pending = Math.min(pending + now - last, 300);
-  last = now;
-  const step = TICK_MS / robot.speed;
-  for (; pending >= step; pending -= step) {
-    tick(robot);
-    if (!latching()) latched = null;
-    if (++ticks % 2) continue; // arrows repeat every second tick
-    if (held && !latched && now - held.since > HOLD_DELAY) arrow(held.key);
-    driveOn();
-  }
+// A timer that calls back every TICK_MS / speed, second is true for every other call
+function timer(step: (second: boolean) => void): (elapsed: number, speed: number) => void {
+  let pending = 0;
+  let ticks = 0;
+  return (elapsed, speed) => {
+    pending = Math.min(pending + elapsed, 300);
+    for (const length = TICK_MS / speed; pending >= length; pending -= length) step(++ticks % 2 === 0);
+  };
+}
 
+let last = performance.now();
+let time = last;
+
+// A held arrow repeats with the timer of what it moves
+function repeat(moved: "robot" | "joint", second: boolean): void {
+  if (second && target === moved && held && !latched && time - held.since > HOLD_DELAY) arrow(held.key);
+}
+
+const driveTimer = timer((second) => {
+  const searching = robot.search !== null;
+  tickRobot(robot);
+  if (searching) record(!robot.search);
+  if (robot.message) {
+    notice = robot.message;
+    noticeEnd = time + 8000;
+    robot.message = null;
+  }
+  if (!latching()) latched = null;
+  repeat("robot", second);
+  if (second) driveOn();
+});
+const armTimer = timer((second) => {
+  tickArm(robot);
+  repeat("joint", second);
+});
+
+renderer.setAnimationLoop((now: number) => {
+  const elapsed = now - last;
+  last = time = now;
+  armTimer(elapsed, robot.armSpeed);
+  driveTimer(elapsed, robot.speed);
   const { clientWidth: width, clientHeight: height } = canvas;
   renderer.setPixelRatio(devicePixelRatio);
   if (canvas.width !== Math.floor(width * devicePixelRatio) || canvas.height !== Math.floor(height * devicePixelRatio))
