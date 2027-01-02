@@ -1,4 +1,5 @@
 // The ball: where it is, whether the arm can reach it, picking it up and putting it down
+import type { World, Box } from "./collision.ts";
 import { solve, type Base } from "./kinematics.ts";
 import type { Vec3 } from "./math.ts";
 
@@ -27,4 +28,23 @@ export function underRobot(spot: Spot, base: Base): boolean {
 export function grip(spot: Spot, base: Base): number[] | null {
   const point: Vec3 = [spot.x, spot.y, 2 * BALL_RADIUS];
   return underRobot(spot, base) ? null : solve(point, base);
+}
+
+// The surroundings of the arm, seen from the robot
+export function world(chassis: Box[], base: Base, ball: Spot | null, carrying: boolean): World {
+  const local = (spot: Spot): Vec3 => {
+    const dx = spot.x - base.x;
+    const dy = spot.y - base.y;
+    const c = Math.cos(base.heading);
+    const s = Math.sin(base.heading);
+    return [dx * s - dy * c, dx * c + dy * s, BALL_RADIUS - base.lift];
+  };
+  return { chassis, floor: -base.lift, ball: ball && local(ball), carried: carrying ? BALL_RADIUS : 0 };
+}
+
+// Poses high above a spot, used as detours
+export function above(spot: Spot, base: Base): number[][] {
+  return [80, 70, 60, 50, 40, 30]
+    .map((height) => solve([spot.x, spot.y, height], base))
+    .filter((pose) => pose !== null);
 }

@@ -36,6 +36,7 @@ npm run build   # creates dist/BART.html
 | T | take the ball |
 | P | put the ball down, 75 units in front of the robot |
 | X | arm back to its home position |
+| C | avoid collisions on or off |
 | V | camera: overview or robot view |
 
 All functions are also available as buttons. The "Modern look" checkbox switches the window and the
@@ -50,6 +51,11 @@ units from the middle of the robot, but not under the chassis and the wheels. A 
 this ring on the floor. "Tool" in the status line is the forward kinematics of the arm, the grip uses
 the inverse kinematics.
 
+With "Avoid collisions" the arm is planned so that it does not touch the chassis, the wheels, the
+floor or the ball: on the way to the ball, back again and with X. If the direct way is blocked, it
+takes a detour over a higher pose. Spots right next to the wheels cannot be gripped without
+touching them: then the grip is refused, turn or drive a little. Manual joint moves are not checked.
+
 ## Differences from the original
 - The robot is selected at start, the original needs M and R first
 - The overview camera follows the robot
@@ -59,5 +65,5 @@ the inverse kinematics.
 
 ## Technology
 - TypeScript, esbuild builds a single file, `dist/BART.html`
-- Core without DOM in `src/core` (IV reader, scene, joints, movement, kinematics, ball), tested with node:test
+- Core without DOM in `src/core` (IV reader, scene, joints, movement, kinematics, ball, collisions, planner), tested with node:test
 - 3D with three.js, the robot model is read from the original `bart.iv`

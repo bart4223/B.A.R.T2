@@ -31,6 +31,7 @@ As in the original, the free-standing robot comes first, then its environment.
 | 0 | Read the original, plan | Plan agreed | done |
 | 1 | Free-standing B.A.R.T: model from bart.iv, five joints with limits, driving, turning with the rotation foot, keyboard, both cameras | B.A.R.T can be moved freely | done |
 | 2 | Kinematics: forward and inverse, ball as target (dragger) | Pick up and put down the ball | ready for testing |
+| 2b | Extra: arm avoids collisions with the robot and the ball (switch) | The arm grips without touching anything | ready for testing |
 | 3 | Labyrinths: load IV files, collision | All 22 labyrinths, drivable by hand | open |
 | 4 | Cave explorer, cave explorer+, Pledge, Bug, Corner | Examples from chapter 7 reproduced | open |
 | 5 | Terminal window as in the original, console, labyrinth editor (modern look and dark mode already done in phase 1) | Fully usable | open |

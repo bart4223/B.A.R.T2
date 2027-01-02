@@ -5,13 +5,15 @@ import floorImage from "../../resources/bluerock.png";
 import { parseIv } from "../core/iv.ts";
 import { multiply, scaling, translation, type Mat4 } from "../core/math.ts";
 import { BALL_RADIUS, REACH_MAX, REACH_MIN, grip } from "../core/ball.ts";
+import { chassisBoxes } from "../core/collision.ts";
 import { toolPosition } from "../core/kinematics.ts";
 import { flatten, type Shape } from "../core/scene.ts";
-import { TICK_MS, base, createRobot, drive, home, isBusy, lift, moveJoint, placement, pose, putDown, take, tick, turn } from "../core/robot.ts";
+import { TICK_MS, base, createRobot, drive, home, isBusy, lift, moveJoint, placement, pose, putDown, take, tick, turn, type Robot } from "../core/robot.ts";
 import { drawIcon } from "./icon.ts";
 
 const bart = parseIv(bartSource);
-let robot = createRobot();
+const chassis = chassisBoxes(bart);
+let robot = createRobot(chassis);
 let target: "robot" | "joint" | null = "robot";
 let joint = 0;
 let robotView = false;
@@ -129,7 +131,7 @@ scene.add(ring);
 let notice = "";
 let noticeEnd = 0;
 
-function grab(action: typeof take): void {
+function grab(action: (robot: Robot) => string | null): void {
   const refused = action(robot);
   notice = refused ?? "";
   noticeEnd = refused ? performance.now() + 3000 : 0;
@@ -178,7 +180,7 @@ function status(): void {
     `Position ${robot.x.toFixed(0)} / ${robot.y.toFixed(0)}`,
     `Heading ${degrees(robot.heading)}`,
     `Foot ${robot.footMotion ?? (robot.foot > 4 ? "out" : "in")}`,
-    robot.homing ? "Arm going home" : "",
+    robot.homing || (robot.task && robot.task.next > robot.task.gripAt) ? "Arm going home" : "",
     `Tool ${toolPosition(robot.joints, base(robot)).map((v) => v.toFixed(0)).join(" / ")}`,
     robot.carrying ? "Carrying the ball" : grip(robot.ball, base(robot)) ? "Ball in reach" : "Ball out of reach",
     performance.now() < noticeEnd ? notice : "",
@@ -219,7 +221,8 @@ addEventListener("keydown", (event) => {
   else if (key >= "1" && key <= "5") {
     if (target !== "joint") return;
     joint = Number(key) - 1;
-  } else if (key === "x") home(robot);
+  } else if (key === "x") grab(home);
+  else if (key === "c") avoidBox.click();
   else if (key === "v") robotView = !robotView;
   else if (key === "t") grab(take);
   else if (key === "p") grab(putDown);
@@ -245,7 +248,22 @@ for (let i = 0; i < 5; i++) {
     joint = i;
   });
 }
-$("home").addEventListener("click", () => home(robot));
+$("home").addEventListener("click", () => grab(home));
+const avoidBox = $<HTMLInputElement>("avoid");
+try {
+  avoidBox.checked = robot.avoid = localStorage.getItem("bart.avoid") === "1";
+} catch {
+  // storage is optional, the mode is off by default
+}
+avoidBox.addEventListener("change", () => {
+  robot.avoid = avoidBox.checked;
+  try {
+    localStorage.setItem("bart.avoid", avoidBox.checked ? "1" : "0");
+  } catch {
+    // not saved, the mode still changes
+  }
+  avoidBox.blur();
+});
 $("take").addEventListener("click", () => grab(take));
 $("put").addEventListener("click", () => grab(putDown));
 
@@ -282,7 +300,7 @@ canvas.addEventListener("pointermove", (event) => {
 for (const name of ["pointerup", "pointercancel"]) canvas.addEventListener(name, () => (dragging = null));
 $("camera").addEventListener("click", () => (robotView = !robotView));
 $("reset").addEventListener("click", () => {
-  robot = createRobot();
+  robot = createRobot(chassis, avoidBox.checked);
   overview.position.set(270, -190, 190);
   controls.target.set(0, 0, 40);
   followX = 0;
