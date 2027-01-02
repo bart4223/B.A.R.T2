@@ -560,22 +560,25 @@ canvas.addEventListener("pointermove", (event) => {
 });
 for (const name of ["pointerup", "pointercancel"]) canvas.addEventListener(name, () => (dragging = null));
 $("camera").addEventListener("click", () => (robotView = !robotView));
+// The overview as at the start: a labyrinth as a whole, the free robot from nearby
+function frameView(): void {
+  if (sourceOf(labySelect.value)) {
+    overview.position.set(0, -1020, 1250);
+    controls.target.set(0, -60, 0);
+  } else {
+    overview.position.set(robot.x + 270, robot.y - 190, 190);
+    controls.target.set(robot.x, robot.y, 40);
+  }
+  followX = robot.x;
+  followY = robot.y;
+}
 // Starts again, in the chosen labyrinth or on the free floor
 function restart(): void {
   const source = sourceOf(labySelect.value) ?? "";
   robot = source ? enter(obstacles(source), chassis, avoidBox.checked) : createRobot(chassis, avoidBox.checked);
   robot.speed = Number(speedSelect.value);
   robot.armSpeed = Number(armSpeedSelect.value);
-  // a labyrinth is first shown as a whole, the free robot from nearby
-  if (source) {
-    overview.position.set(0, -1020, 1250);
-    controls.target.set(0, -60, 0);
-  } else {
-    overview.position.set(270, -190, 190);
-    controls.target.set(0, 0, 40);
-  }
-  followX = robot.x;
-  followY = robot.y;
+  frameView();
   dragging = null;
   latched = null;
   noticeEnd = 0;
@@ -583,6 +586,12 @@ function restart(): void {
   clearTrail();
 }
 $("reset").addEventListener("click", restart);
+// only the camera, B.A.R.T stays where it is
+$("resetView").addEventListener("click", (event) => {
+  robotView = false;
+  frameView();
+  (event.currentTarget as HTMLElement).blur();
+});
 labySelect.addEventListener("change", () => {
   buildLabyrinth(sourceOf(labySelect.value) ?? "");
   restart();
@@ -674,6 +683,16 @@ function run(command: Command): string | null {
       if (blocked(command.x, command.y, 5, robot.walls)) return "That is inside a wall";
       robot.target = { x: command.x, y: command.y };
       return null;
+    case "dark":
+      darkMode = command.mode;
+      try {
+        localStorage.setItem(DARK_KEY, darkMode);
+      } catch {
+        // not saved, the look still changes
+      }
+      applyLook();
+      output.log(`Dark mode ${command.mode}`);
+      return null;
     case "exit":
       toggle("terminal", false); // the original ended the program here
       return null;
@@ -682,7 +701,7 @@ function run(command: Command): string | null {
   }
 }
 
-const output = consoleView($("console"), $("output"), $<HTMLInputElement>("command"), run);
+const output = consoleView($("console"), $("output"), $<HTMLInputElement>("command"), run, () => library.names());
 const terminal = terminalView($<HTMLCanvasElement>("terminal"), run);
 
 function toggle(id: "terminal" | "console", open = $(id).hidden): void {
@@ -693,6 +712,18 @@ $("terminalButton").addEventListener("click", (event) => {
   toggle("terminal");
   (event.currentTarget as HTMLElement).blur();
 });
+$("terminalSize").addEventListener("click", (event) => {
+  doubleTerminal(!$("terminalFrame").classList.contains("big"));
+  (event.currentTarget as HTMLElement).blur();
+});
+function doubleTerminal(big: boolean): void {
+  $("terminalFrame").classList.toggle("big", big);
+  $("terminalSize").setAttribute("aria-pressed", String(big));
+  try {
+    localStorage.setItem("bart.terminalBig", big ? "1" : "0");
+  } catch {} // no storage, not remembered
+}
+doubleTerminal(localStorage.getItem("bart.terminalBig") === "1");
 $("consoleButton").addEventListener("click", () => {
   toggle("console");
   if (!$("console").hidden) output.open();
@@ -740,7 +771,14 @@ $("editorButton").addEventListener("click", (event) => {
 });
 
 // Classic or modern look, each in light and dark
-const dark = matchMedia("(prefers-color-scheme: dark)");
+const systemDark = matchMedia("(prefers-color-scheme: dark)");
+const DARK_KEY = "bart.dark";
+let darkMode = "auto"; // Application.Dark: on, off or as the system
+try {
+  darkMode = localStorage.getItem(DARK_KEY) ?? "auto";
+} catch {
+  // storage is optional
+}
 const modernBox = $<HTMLInputElement>("modern");
 const STORAGE_KEY = "bart.modern";
 try {
@@ -750,9 +788,11 @@ try {
 }
 
 function applyLook(): void {
+  const dark = darkMode === "on" || (darkMode !== "off" && systemDark.matches);
+  document.documentElement.dataset.dark = dark ? "on" : "off";
   const modern = modernBox.checked;
   document.body.classList.toggle("modern", modern);
-  const back = modern ? (dark.matches ? 0x10131a : 0xe6ebf2) : dark.matches ? 0x14181f : 0xbcd3ea;
+  const back = modern ? (dark ? 0x10131a : 0xe6ebf2) : dark ? 0x14181f : 0xbcd3ea;
   scene.background = new THREE.Color(back);
   // a labyrinth is seen from far away and needs a wider view and wider shadows
   const wide = labySelect.value !== "";
@@ -760,13 +800,13 @@ function applyLook(): void {
   const reach = wide ? 700 : 160;
   Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach });
   sun.shadow.camera.updateProjectionMatrix();
-  modernFloor.color.set(dark.matches ? 0x252b36 : 0xcdd3dc);
+  modernFloor.color.set(dark ? 0x252b36 : 0xcdd3dc);
   floor.material = modern ? modernFloor : classicFloor;
-  grid.material.opacity = modern ? (dark.matches ? 0.5 : 0.18) : 0.25;
+  grid.material.opacity = modern ? (dark ? 0.5 : 0.18) : 0.25;
   for (const look of looks) look.mesh.material = modern ? look.modern : look.classic;
   headlight.visible = ambient.visible = !modern;
   sky.visible = sun.visible = modern;
-  sky.intensity = dark.matches ? 1.1 : 1.6;
+  sky.intensity = dark ? 1.1 : 1.6;
 }
 
 modernBox.addEventListener("change", () => {
@@ -778,7 +818,7 @@ modernBox.addEventListener("change", () => {
   modernBox.blur();
   applyLook();
 });
-dark.addEventListener("change", applyLook);
+systemDark.addEventListener("change", applyLook);
 applyLook();
 
 // In the installed desktop app the Dock shows a stylized B.A.R.T

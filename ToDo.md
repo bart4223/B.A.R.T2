@@ -1,4 +1,4 @@
-# B.A.R.T – Rebuild  ·  Status: Phase 5 ready for testing (terminal, console, editor)
+# B.A.R.T – Rebuild  ·  Status: Phase 5 done (terminal, console, editor)
 
 Author: Bart4223
 Original: https://github.com/bart4223/B.A.R.T (C++ / Open Inventor, 1999/2000) and the diploma thesis of 7 March 2000
@@ -34,7 +34,8 @@ As in the original, the free-standing robot comes first, then its environment.
 | 2b | Extra: arm avoids collisions with the robot and the ball (switch) | The arm grips without touching anything | done |
 | 3 | Labyrinths: load IV files, collision | All 22 labyrinths, drivable by hand | done |
 | 4 | Cave explorer, cave explorer+, Pledge, Bug, Corner | Examples from chapter 7 reproduced | done |
-| 5 | Terminal window as in the original, console, labyrinth editor (modern look and dark mode already done in phase 1) | Fully usable | ready for testing |
+| 5 | Terminal window as in the original, console, labyrinth editor (modern look and dark mode already done in phase 1) | Fully usable | done |
+| 5b | Extras: terminal in double size, Application.Dark, suggestions in the console, Reset view | On request | done |
 | 6 | README, wiki with one GIF per phase | Published | open |
 
 ## Found in the old code

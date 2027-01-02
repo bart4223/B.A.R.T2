@@ -16,7 +16,7 @@ Phase 1 is done and tested: B.A.R.T stands free on the floor, drives, turns on i
 moves all five joints within their limits. Phase 2 is done and tested: B.A.R.T
 picks up a ball and puts it down again. Phase 3 is done and tested: the 22 labyrinths
 of the original can be loaded and driven by hand. Phase 4 is done and tested: the five search
-strategies of chapter 7 run in them. Phase 5 is ready for testing: terminal window, console and
+strategies of chapter 7 run in them. Phase 5 is done and tested: terminal window, console and
 labyrinth editor. All phases and decisions are listed in [ToDo.md](ToDo.md).
 
 ## Build
@@ -53,10 +53,13 @@ arm and when the window loses the focus. Joints still move only while an arrow i
 sets how fast the joints move, by hand, while gripping and on the way home. Both offer 0.5×, 1×, 2× and
 4× and are remembered. The pause at a right angle stays the same.
 
+"Reset view" puts the camera back to the overview after turning or zooming; B.A.R.T stays where it is,
+"Reset" starts again.
+
 All functions are also available as buttons in the toolbar at the top; position, heading, foot, arm and
 ball are shown in a panel at the bottom right. The "Modern look" checkbox switches the window and the
 3D scene (materials, shadows, neutral floor) and is remembered. Both looks follow the system's light or
-dark setting.
+dark setting; `Application.Dark On|Off|Auto` in the console overrides it and is remembered.
 
 Installed as a desktop app, B.A.R.T draws its own Dock icon, a stylized B.A.R.T. In the overview, drag to rotate and scroll to zoom.
 
@@ -102,13 +105,15 @@ The walls are followed along their outlines, grown by the radius of the robot. W
 outlines overlap form one obstacle.
 
 ## Terminal, console and editor
-"Terminal" opens the terminal window of the original, drawn from its own IV files: the menus Manual,
+"Terminal" opens the terminal window of the original ("2×" on its corner doubles its size and back,
+if the window has room), drawn from its own IV files: the menus Manual,
 Auto and Load slide in, a pressed key sinks and turns green, the news screen shows what happens. In
 Load type the number of a labyrinth and press Enter ("+" for laby+1 to laby+12).
 
-"Console" shows the messages of B.A.R.T and takes commands (arrow up and down repeat earlier ones):
+"Console" shows the messages of B.A.R.T and takes commands. While you type, the rest of the command
+is suggested in grey, Tab or → takes it; arrow up and down repeat earlier commands. The commands:
 `load <name>`, `list`, `robot`, `joint <1-5>`, `search <name>`, `stop`, `target <x> <y>`, `take`,
-`put`, `home`, `speed drive|joint <value>`, `view`, `status`, `reset`, `clear`, `help`.
+`put`, `home`, `speed drive|joint <value>`, `view`, `status`, `reset`, `clear`, `help`, `Application.Dark On|Off|Auto`.
 
 "Editor" shows the labyrinth from above. Draw walls, columns and cones, select and move them, turn
 walls in steps of 15°, set length, radius and texture. It starts with the labyrinth that is loaded;

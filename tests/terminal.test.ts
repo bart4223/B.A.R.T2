@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
-import { parse } from "../src/core/console.ts";
+import { parse, suggest } from "../src/core/console.ts";
 import { fromIv, pick, toIv, turned, wall } from "../src/core/editor.ts";
 import { parseIv } from "../src/core/iv.ts";
 import { obstacles } from "../src/core/labyrinth.ts";
@@ -49,6 +49,9 @@ test("console lines", () => {
   assert.deepEqual(parse("target -10 20"), { do: "target", x: -10, y: 20 });
   assert.equal(typeof parse("joint 6"), "string");
   assert.equal(typeof parse("fly"), "string");
+  assert.deepEqual(parse("Application.dark ON"), { do: "dark", mode: "on" });
+  assert.deepEqual(parse("application.Dark auto"), { do: "dark", mode: "auto" });
+  assert.equal(typeof parse("application.dark"), "string");
 });
 
 test("the editor writes every labyrinth of the original so that it reads the same", () => {
@@ -66,4 +69,16 @@ test("walls are drawn, picked and turned", () => {
   assert.equal(drawn.angle, 0);
   assert.equal(pick([drawn], 90, 3), 0);
   assert.equal(pick([turned(drawn, Math.PI / 2)], 90, 3), -1);
+});
+
+test("the console suggests the rest of a command", () => {
+  const names = ["laby1", "laby10"];
+  assert.equal(suggest("lo", names), "load ");
+  assert.equal(suggest("load l", names), "load laby1");
+  assert.equal(suggest("load laby1", names), null);
+  assert.equal(suggest("application.d", names), "Application.Dark ");
+  assert.equal(suggest("Application.dark a", names), "Application.Dark Auto");
+  assert.equal(suggest("speed d", names), "speed drive ");
+  assert.equal(suggest("", names), null);
+  assert.equal(suggest("fly", names), null);
 });
