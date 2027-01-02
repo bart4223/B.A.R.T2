@@ -12,9 +12,9 @@ environment and put it down at a chosen place. The original was written in C++ w
 ran on a Silicon Graphics O2 and on Windows 95.
 
 ## Status
-Phase 1 is done and tested: B.A.R.T stands free on the floor, drives, turns on
-its rotation foot and moves all five joints within their limits. All phases and decisions are listed
-in [ToDo.md](ToDo.md).
+Phase 1 is done and tested: B.A.R.T stands free on the floor, drives, turns on its rotation foot and
+moves all five joints within their limits. Phase 2 is implemented and waiting for testing: B.A.R.T
+picks up a ball and puts it down again. All phases and decisions are listed in [ToDo.md](ToDo.md).
 
 ## Build
 ```
@@ -33,6 +33,8 @@ npm run build   # creates dist/BART.html
 | J, then 1–5 | select a joint |
 | ← → | move the selected joint |
 | M | manual mode, nothing selected |
+| T | take the ball |
+| P | put the ball down, 75 units in front of the robot |
 | X | arm back to its home position |
 | V | camera: overview or robot view |
 
@@ -42,12 +44,20 @@ dark setting.
 
 Installed as a desktop app, B.A.R.T draws its own Dock icon, a stylized B.A.R.T. In the overview, drag to rotate and scroll to zoom.
 
+## The ball
+The red flag marks the ball. Drag flag or ball over the floor. The arm reaches it between 21 and 81
+units from the middle of the robot, but not under the chassis and the wheels. A refused grip shows
+this ring on the floor. "Tool" in the status line is the forward kinematics of the arm, the grip uses
+the inverse kinematics.
+
 ## Differences from the original
 - The robot is selected at start, the original needs M and R first
 - The overview camera follows the robot
 - The exit key E is gone
+- The ball is visible all the time and stays where it is put down
+- T and P instead of A, J and 1 or 2
 
 ## Technology
 - TypeScript, esbuild builds a single file, `dist/BART.html`
-- Core without DOM in `src/core` (IV reader, scene, joints, movement), tested with node:test
+- Core without DOM in `src/core` (IV reader, scene, joints, movement, kinematics, ball), tested with node:test
 - 3D with three.js, the robot model is read from the original `bart.iv`

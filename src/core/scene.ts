@@ -11,7 +11,12 @@ export type Shape = { matrix: Mat4; color: Vec3 } & (
   | { kind: "text"; text: string }
 );
 
-export function flatten(root: IvNode, overrides: Record<string, Override> = {}, start: Mat4 = identity()): Shape[] {
+export function flatten(
+  root: IvNode,
+  overrides: Record<string, Override> = {},
+  start: Mat4 = identity(),
+  marks: Record<string, Mat4> = {}, // receives the matrix at every named node
+): Shape[] {
   const shapes: Shape[] = [];
   let matrix = start;
   let color: Vec3 = [0.8, 0.8, 0.8];
@@ -20,6 +25,7 @@ export function flatten(root: IvNode, overrides: Record<string, Override> = {}, 
     const fields = { ...node.fields, ...(node.name ? overrides[node.name] : undefined) };
     const numbers = (name: string, fallback: number[]): number[] => (fields[name] as number[] | undefined) ?? fallback;
     const one = (name: string, fallback: number): number => numbers(name, [fallback])[0];
+    if (node.name) marks[node.name] = matrix;
 
     switch (node.type) {
       case "Separator": {

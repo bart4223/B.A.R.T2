@@ -1,5 +1,7 @@
 // State of the free-standing robot: position, rotation foot and arm
 import { HOME, atTarget, eta, lineA, normalize, stepJoint, stepTowards } from "./joints.ts";
+import { PUT_DISTANCE, grip, underRobot, type Spot } from "./ball.ts";
+import type { Base } from "./kinematics.ts";
 import { multiply, rotation, translation, type Mat4 } from "./math.ts";
 import type { Override } from "./scene.ts";
 
@@ -17,14 +19,18 @@ export interface Robot {
   footMotion: "extending" | "retracting" | null;
   joints: number[];
   homing: boolean;
+  ball: Spot; // where the ball lies, ignored while it is carried
+  carrying: boolean;
+  task: { action: "take" | "put"; joints: number[]; spot: Spot } | null;
 }
 
 export function createRobot(): Robot {
-  return { x: 0, y: 0, heading: Math.PI / 2, foot: FOOT_IN, footMotion: null, joints: [...HOME], homing: false };
+  return { x: 0, y: 0, heading: Math.PI / 2, foot: FOOT_IN, footMotion: null, joints: [...HOME], homing: false,
+    ball: { x: 55, y: 40 }, carrying: false, task: null };
 }
 
 export function isBusy(robot: Robot): boolean {
-  return robot.footMotion !== null || robot.homing;
+  return robot.footMotion !== null || robot.homing || robot.task !== null;
 }
 
 // Driving needs the foot retracted. If it is out, the first command retracts it.
@@ -57,6 +63,35 @@ export function home(robot: Robot): void {
   if (!isBusy(robot) && !atTarget(robot.joints)) robot.homing = true;
 }
 
+export function base(robot: Robot): Base {
+  return { x: robot.x, y: robot.y, heading: robot.heading, lift: lift(robot) };
+}
+
+// Moves the arm to the ball and picks it up. Returns why that is not possible.
+export function take(robot: Robot): string | null {
+  if (isBusy(robot)) return "B.A.R.T is still moving";
+  if (robot.carrying) return "B.A.R.T already carries the ball";
+  if (underRobot(robot.ball, base(robot))) return "The ball is under the robot";
+  const joints = grip(robot.ball, base(robot));
+  if (!joints) return "The ball is out of reach";
+  robot.task = { action: "take", joints, spot: robot.ball };
+  return null;
+}
+
+// Puts the carried ball on the floor in front of the robot
+export function putDown(robot: Robot): string | null {
+  if (isBusy(robot)) return "B.A.R.T is still moving";
+  if (!robot.carrying) return "B.A.R.T carries no ball";
+  const spot = {
+    x: robot.x + PUT_DISTANCE * Math.cos(robot.heading),
+    y: robot.y + PUT_DISTANCE * Math.sin(robot.heading),
+  };
+  const joints = grip(spot, base(robot));
+  if (!joints) return "The arm cannot reach the floor here";
+  robot.task = { action: "put", joints, spot };
+  return null;
+}
+
 // Advances the automatic movements by one timer tick
 export function tick(robot: Robot): void {
   if (robot.footMotion === "extending") {
@@ -66,7 +101,16 @@ export function tick(robot: Robot): void {
     robot.foot--;
     if (robot.foot <= FOOT_IN) robot.footMotion = null;
   }
-  if (robot.homing) {
+  if (robot.task) {
+    const { action, joints, spot } = robot.task;
+    robot.joints = stepTowards(robot.joints, joints);
+    if (atTarget(robot.joints, joints)) {
+      robot.carrying = action === "take";
+      robot.ball = spot;
+      robot.task = null;
+      robot.homing = true; // back to the home position, as in the original
+    }
+  } else if (robot.homing) {
     robot.joints = stepTowards(robot.joints);
     robot.homing = !atTarget(robot.joints);
   }

@@ -1,4 +1,4 @@
-# B.A.R.T – Rebuild  ·  Status: Phase 1 done, Phase 2 open
+# B.A.R.T – Rebuild  ·  Status: Phase 2 ready for testing (kinematics and ball)
 
 Author: Bart4223
 Original: https://github.com/bart4223/B.A.R.T (C++ / Open Inventor, 1999/2000) and the diploma thesis of 7 March 2000
@@ -30,7 +30,7 @@ As in the original, the free-standing robot comes first, then its environment.
 |---|---|---|---|
 | 0 | Read the original, plan | Plan agreed | done |
 | 1 | Free-standing B.A.R.T: model from bart.iv, five joints with limits, driving, turning with the rotation foot, keyboard, both cameras | B.A.R.T can be moved freely | done |
-| 2 | Kinematics: forward and inverse, ball as target (dragger) | Pick up and put down the ball | open |
+| 2 | Kinematics: forward and inverse, ball as target (dragger) | Pick up and put down the ball | ready for testing |
 | 3 | Labyrinths: load IV files, collision | All 22 labyrinths, drivable by hand | open |
 | 4 | Cave explorer, cave explorer+, Pledge, Bug, Corner | Examples from chapter 7 reproduced | open |
 | 5 | Terminal window as in the original, console, labyrinth editor (modern look and dark mode already done in phase 1) | Fully usable | open |
@@ -44,6 +44,10 @@ As in the original, the free-standing robot comes first, then its environment.
 | Calculate_Tool_Point_IKP | c3 = 0 (elbow at 90°) is rejected as unsolvable | fix, with test |
 | Reset_Robot_Joints | Joint 4 takes the shortest way back and can turn through its blocked range | fixed in src/core/joints.ts, with test |
 | Test_Calculate_Arm_Parameters | Joint 3 is also allowed in a mirrored range around π, only the arm length is checked | fixed in src/core/joints.ts |
+| Robot_TakeONOFF_TargetObjekt | A ball that is put down disappears from the scene | the ball stays, in src/core/ball.ts |
+| Set_Point_Matrix | The height ignores that the rotation foot lifts the robot | lift is subtracted, with test |
+| Calculate_Tool_Koord | acos(cos(θ2+θ3)) loses the sign of the angle | the angles are added directly |
+| Calculate_Tool_Point_IKP | Solutions under the chassis are accepted, the arm goes through the robot | refused |
 | Cave explorer+, Pledge | The angle counter is a floating point number compared exactly with 0 | use a tolerance or count rotation steps |
 
 ## Decisions

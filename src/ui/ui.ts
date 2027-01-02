@@ -3,9 +3,11 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import bartSource from "../../resources/bart.iv";
 import floorImage from "../../resources/bluerock.png";
 import { parseIv } from "../core/iv.ts";
-import { multiply, scaling, translation } from "../core/math.ts";
+import { multiply, scaling, translation, type Mat4 } from "../core/math.ts";
+import { BALL_RADIUS, REACH_MAX, REACH_MIN, grip } from "../core/ball.ts";
+import { toolPosition } from "../core/kinematics.ts";
 import { flatten, type Shape } from "../core/scene.ts";
-import { TICK_MS, createRobot, drive, home, lift, moveJoint, placement, pose, tick, turn } from "../core/robot.ts";
+import { TICK_MS, base, createRobot, drive, home, isBusy, lift, moveJoint, placement, pose, putDown, take, tick, turn } from "../core/robot.ts";
 import { drawIcon } from "./icon.ts";
 
 const bart = parseIv(bartSource);
@@ -101,14 +103,56 @@ function createMesh(shape: Shape): THREE.Mesh {
 
 const meshes = flatten(bart).map(createMesh);
 
+// The ball, and a flag that marks it while it lies on the floor
+function part(geometry: THREE.BufferGeometry, color: number): THREE.Mesh {
+  const classic = new THREE.MeshLambertMaterial({ color });
+  const mesh = new THREE.Mesh(geometry, classic);
+  mesh.castShadow = true;
+  looks.push({ mesh, classic, modern: new THREE.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.2 }) });
+  return mesh;
+}
+const ball = part(new THREE.SphereGeometry(BALL_RADIUS, 32, 16), 0x2040ff);
+const pole = part(new THREE.CylinderGeometry(0.6, 0.6, 40, 12).rotateX(Math.PI / 2), 0xcccccc);
+pole.position.z = 30;
+const pennant = part(new THREE.BoxGeometry(14, 1, 9), 0xe02020);
+pennant.position.set(7, 0, 45);
+const flag = new THREE.Group().add(pole, pennant);
+scene.add(ball, flag);
+
+// Ring in which the arm reaches the ball, shown after a refused grip
+const ring = new THREE.Mesh(
+  new THREE.RingGeometry(REACH_MIN, REACH_MAX, 72),
+  new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.28, depthWrite: false }),
+);
+ring.position.z = 0.4;
+scene.add(ring);
+let notice = "";
+let noticeEnd = 0;
+
+function grab(action: typeof take): void {
+  const refused = action(robot);
+  notice = refused ?? "";
+  noticeEnd = refused ? performance.now() + 3000 : 0;
+}
+
 function place(): void {
-  flatten(bart, pose(robot), placement(robot)).forEach((shape, i) => {
+  const marks: Record<string, Mat4> = {};
+  flatten(bart, pose(robot), placement(robot), marks).forEach((shape, i) => {
     let matrix = shape.matrix;
     if (shape.kind === "cube") matrix = multiply(matrix, scaling(shape.width, shape.height, shape.depth));
     if (shape.kind === "cylinder") matrix = multiply(matrix, scaling(shape.radius, shape.height, shape.radius));
     if (shape.kind === "text") matrix = multiply(matrix, translation(0, 0, 0.1));
     meshes[i].matrix.fromArray(matrix);
   });
+  if (robot.carrying) {
+    const held = multiply(marks.TOOL_SYSTEM, translation(0, 0, BALL_RADIUS));
+    ball.position.set(held[12], held[13], held[14]);
+  } else ball.position.set(robot.ball.x, robot.ball.y, BALL_RADIUS);
+  flag.position.set(robot.ball.x, robot.ball.y, 0);
+  flag.visible = !robot.carrying && !robot.task;
+  ring.position.x = robot.x;
+  ring.position.y = robot.y;
+  ring.visible = performance.now() < noticeEnd && !robot.carrying;
 }
 
 // The overview camera follows the robot without changing its angle
@@ -135,6 +179,9 @@ function status(): void {
     `Heading ${degrees(robot.heading)}`,
     `Foot ${robot.footMotion ?? (robot.foot > 4 ? "out" : "in")}`,
     robot.homing ? "Arm going home" : "",
+    `Tool ${toolPosition(robot.joints, base(robot)).map((v) => v.toFixed(0)).join(" / ")}`,
+    robot.carrying ? "Carrying the ball" : grip(robot.ball, base(robot)) ? "Ball in reach" : "Ball out of reach",
+    performance.now() < noticeEnd ? notice : "",
   ].filter(Boolean).join("  ·  ");
   robot.joints.forEach((angle, i) => {
     $(`joint${i}`).textContent = `${i + 1}: ${degrees(angle)}`;
@@ -142,6 +189,8 @@ function status(): void {
   });
   $("robot").setAttribute("aria-pressed", String(target === "robot"));
   $("camera").setAttribute("aria-pressed", String(robotView));
+  $<HTMLButtonElement>("take").disabled = robot.carrying || isBusy(robot);
+  $<HTMLButtonElement>("put").disabled = !robot.carrying || isBusy(robot);
   $("hint").textContent =
     target === "robot" ? "Arrow keys drive and turn the robot"
     : target === "joint" ? `← → move joint ${joint + 1}`
@@ -172,6 +221,8 @@ addEventListener("keydown", (event) => {
     joint = Number(key) - 1;
   } else if (key === "x") home(robot);
   else if (key === "v") robotView = !robotView;
+  else if (key === "t") grab(take);
+  else if (key === "p") grab(putDown);
   else return;
   event.preventDefault();
 });
@@ -195,6 +246,40 @@ for (let i = 0; i < 5; i++) {
   });
 }
 $("home").addEventListener("click", () => home(robot));
+$("take").addEventListener("click", () => grab(take));
+$("put").addEventListener("click", () => grab(putDown));
+
+// The ball can be dragged over the floor, like the target dragger of the original
+const ray = new THREE.Raycaster();
+const ground = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+let dragging: { x: number; y: number } | null = null; // offset between pointer and ball
+
+function floorPoint(event: PointerEvent, camera: THREE.Camera): THREE.Vector3 | null {
+  const box = canvas.getBoundingClientRect();
+  const x = ((event.clientX - box.left) / box.width) * 2 - 1;
+  const y = 1 - ((event.clientY - box.top) / box.height) * 2;
+  ray.setFromCamera(new THREE.Vector2(x, y), camera);
+  return ray.ray.intersectPlane(ground, new THREE.Vector3());
+}
+
+canvas.addEventListener(
+  "pointerdown",
+  (event) => {
+    if (robotView || robot.carrying || robot.task || event.button !== 0) return;
+    const point = floorPoint(event, overview);
+    if (!point || !ray.intersectObjects([ball, pole, pennant]).length) return;
+    dragging = { x: robot.ball.x - point.x, y: robot.ball.y - point.y };
+    controls.enabled = false; // before OrbitControls sees the event
+    canvas.setPointerCapture(event.pointerId);
+  },
+  { capture: true },
+);
+canvas.addEventListener("pointermove", (event) => {
+  if (!dragging) return;
+  const point = floorPoint(event, overview);
+  if (point) robot.ball = { x: point.x + dragging.x, y: point.y + dragging.y };
+});
+for (const name of ["pointerup", "pointercancel"]) canvas.addEventListener(name, () => (dragging = null));
 $("camera").addEventListener("click", () => (robotView = !robotView));
 $("reset").addEventListener("click", () => {
   robot = createRobot();
@@ -202,6 +287,7 @@ $("reset").addEventListener("click", () => {
   controls.target.set(0, 0, 40);
   followX = 0;
   followY = 0;
+  noticeEnd = 0;
 });
 
 // Classic or modern look, each in light and dark
@@ -270,7 +356,7 @@ renderer.setAnimationLoop((now: number) => {
   place();
   const active = camera();
   if (!robotView) controls.update();
-  controls.enabled = !robotView;
+  controls.enabled = !robotView && !dragging;
   headlight.position.copy(active.position);
   headlight.target.position.set(robot.x, robot.y, 30);
   sun.position.set(robot.x + 180, robot.y - 120, 320);
