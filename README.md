@@ -6,26 +6,21 @@ Inventor graphics library, Halle, 7 March 2000) by Bart4223.
 
 Original: https://github.com/bart4223/B.A.R.T
 
+![B.A.R.T in a labyrinth, steered from the terminal window](images/title.png)
+
 ## What it is about
 B.A.R.T is a mobile robot with a five-joint arm. It is meant to pick up a marked object in an unknown
 environment and put it down at a chosen place. The original was written in C++ with Open Inventor and
 ran on a Silicon Graphics O2 and on Windows 95.
 
-## Status
-Phase 1 is done and tested: B.A.R.T stands free on the floor, drives, turns on its rotation foot and
-moves all five joints within their limits. Phase 2 is done and tested: B.A.R.T
-picks up a ball and puts it down again. Phase 3 is done and tested: the 22 labyrinths
-of the original can be loaded and driven by hand. Phase 4 is done and tested: the five search
-strategies of chapter 7 run in them. Phase 5 is done and tested: terminal window, console and
-labyrinth editor. All phases and decisions are listed in [ToDo.md](ToDo.md).
-
-## Build
+## Quick start
+Needs Node 22.
 ```
 npm install
-npm test        # core tests, Node 22
-npm run check   # type check
 npm run build   # creates dist/BART.html
 ```
+Open `dist/BART.html` in a browser. Drive with the arrow keys, press T to take the ball, choose a figure
+under "Example" to watch a search, or open "Terminal" for the menus of the original.
 
 ## Controls (same keys as the original)
 | Key | Action |
@@ -136,7 +131,22 @@ of the original. The original had no editor.
 - The searches draw the way; during a search in a labyrinth the camera does not follow
 - Instead of looking up objects that share a corner, the searches follow the joined outlines
 
+## Status
+All phases are done: the free-standing robot with its arm, picking up a ball, the 22 labyrinths of
+the original, the five search strategies of chapter 7, terminal window, console and labyrinth editor.
+Phases and decisions are listed in [ToDo.md](ToDo.md), pictures of every phase in the
+[wiki](https://github.com/bart4223/B.A.R.T2/wiki). The open points of chapter 8 of the thesis
+(detection in 3D space, inclined planes, holes) are not part of it.
+
+## Development
+```
+npm test        # core tests, Node 22
+npm run check   # type check
+npm run gifs    # the pictures of the wiki (needs Python with playwright and pillow)
+```
+
 ## Technology
 - TypeScript, esbuild builds a single file, `dist/BART.html`
 - Core without DOM in `src/core` (IV reader, scene, joints, movement, kinematics, ball, collisions, planner, labyrinths, searches, terminal menus, console commands, editor), tested with node:test
 - 3D with three.js, the robot model is read from the original `bart.iv`
+- The wiki pictures are shot from the built app by `tools/make_gifs.py`; the text of the wiki is in `wiki.md`

@@ -5,6 +5,7 @@
   "scripts": {
     "build": "node build.mjs",
     "check": "tsc",
+    "gifs": "python3 tools/make_gifs.py",
     "test": "node --experimental-strip-types --test \"tests/*.test.ts\""
   },
   "devDependencies": {
