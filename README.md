@@ -15,7 +15,7 @@ ran on a Silicon Graphics O2 and on Windows 95.
 Phase 1 is done and tested: B.A.R.T stands free on the floor, drives, turns on its rotation foot and
 moves all five joints within their limits. Phase 2 is done and tested: B.A.R.T
 picks up a ball and puts it down again. Phase 3 is done and tested: the 22 labyrinths
-of the original can be loaded and driven by hand. Phase 4 is ready for testing: the five search
+of the original can be loaded and driven by hand. Phase 4 is done and tested: the five search
 strategies of chapter 7 run in them. All phases and decisions are listed in [ToDo.md](ToDo.md).
 
 ## Build
