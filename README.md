@@ -36,7 +36,9 @@ npm run build   # creates dist/BART.html
 | X | arm back to its home position |
 | V | camera: overview or robot view |
 
-All functions are also available as buttons. In the overview, drag to rotate and scroll to zoom.
+All functions are also available as buttons. The "Modern look" checkbox switches the window and the
+3D scene (materials, shadows, neutral floor) and is remembered. Both looks follow the system's light or
+dark setting. In the overview, drag to rotate and scroll to zoom.
 
 ## Differences from the original
 - The robot is selected at start, the original needs M and R first

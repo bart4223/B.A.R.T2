@@ -5,7 +5,7 @@
   "scripts": {
     "build": "node build.mjs",
     "check": "tsc",
-    "test": "node --experimental-strip-types --test \"test/*.test.ts\""
+    "test": "node --experimental-strip-types --test \"tests/*.test.ts\""
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

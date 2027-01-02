@@ -29,14 +29,28 @@ controls.target.set(0, 0, 40);
 controls.maxPolarAngle = Math.PI / 2 - 0.02;
 
 const headlight = new THREE.DirectionalLight(0xffffff, 2);
-scene.add(headlight, headlight.target, new THREE.AmbientLight(0xffffff, 0.9));
+const ambient = new THREE.AmbientLight(0xffffff, 0.9);
+scene.add(headlight, headlight.target, ambient);
+
+// Lights of the modern look: sky light and a sun that casts soft shadows
+const sky = new THREE.HemisphereLight(0xffffff, 0x5a6170, 1.6);
+const sun = new THREE.DirectionalLight(0xfff2e0, 2.2);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.radius = 4;
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.5;
+Object.assign(sun.shadow.camera, { left: -160, right: 160, top: 160, bottom: -160, near: 1, far: 900 });
+scene.add(sky, sun, sun.target);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const floorTexture = new THREE.TextureLoader().load(floorImage);
 floorTexture.colorSpace = THREE.SRGBColorSpace;
-const floor = new THREE.Mesh(
-  new THREE.PlaneGeometry(1500, 1500),
-  new THREE.MeshLambertMaterial({ map: floorTexture, color: 0x00ff00 }),
-);
+const classicFloor = new THREE.MeshLambertMaterial({ map: floorTexture, color: 0x00ff00 });
+const modernFloor = new THREE.MeshStandardMaterial({ roughness: 0.95 });
+const floor = new THREE.Mesh<THREE.PlaneGeometry, THREE.Material>(new THREE.PlaneGeometry(1500, 1500), classicFloor);
+floor.receiveShadow = true;
 scene.add(floor);
 const grid = new THREE.GridHelper(1500, 30, 0x000000, 0x000000);
 grid.rotation.x = Math.PI / 2;
@@ -65,6 +79,9 @@ function label(text: string, color: THREE.Color): THREE.Mesh {
   return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide }));
 }
 
+// Classic and modern material of every robot part
+const looks: { mesh: THREE.Mesh; classic: THREE.Material; modern: THREE.Material }[] = [];
+
 function createMesh(shape: Shape): THREE.Mesh {
   const color = new THREE.Color().setRGB(...shape.color, THREE.SRGBColorSpace);
   const mesh =
@@ -72,6 +89,11 @@ function createMesh(shape: Shape): THREE.Mesh {
       ? label(shape.text, color)
       : new THREE.Mesh(shape.kind === "cube" ? box : cylinder, new THREE.MeshLambertMaterial({ color }));
   mesh.matrixAutoUpdate = false;
+  if (shape.kind !== "text") {
+    mesh.castShadow = mesh.receiveShadow = true;
+    const modern = new THREE.MeshStandardMaterial({ color, roughness: 0.38, metalness: 0.25 });
+    looks.push({ mesh, classic: mesh.material as THREE.Material, modern });
+  }
   scene.add(mesh);
   return mesh;
 }
@@ -181,12 +203,42 @@ $("reset").addEventListener("click", () => {
   followY = 0;
 });
 
+// Classic or modern look, each in light and dark
 const dark = matchMedia("(prefers-color-scheme: dark)");
-const background = (): void => {
-  scene.background = new THREE.Color(dark.matches ? 0x14181f : 0xbcd3ea);
-};
-dark.addEventListener("change", background);
-background();
+const modernBox = $<HTMLInputElement>("modern");
+const STORAGE_KEY = "bart.modern";
+try {
+  modernBox.checked = localStorage.getItem(STORAGE_KEY) === "1";
+} catch {
+  // storage is optional, the classic look is the default
+}
+
+function applyLook(): void {
+  const modern = modernBox.checked;
+  document.body.classList.toggle("modern", modern);
+  const back = modern ? (dark.matches ? 0x10131a : 0xe6ebf2) : dark.matches ? 0x14181f : 0xbcd3ea;
+  scene.background = new THREE.Color(back);
+  scene.fog = modern ? new THREE.Fog(back, 450, 1300) : null;
+  modernFloor.color.set(dark.matches ? 0x252b36 : 0xcdd3dc);
+  floor.material = modern ? modernFloor : classicFloor;
+  grid.material.opacity = modern ? (dark.matches ? 0.5 : 0.18) : 0.25;
+  for (const look of looks) look.mesh.material = modern ? look.modern : look.classic;
+  headlight.visible = ambient.visible = !modern;
+  sky.visible = sun.visible = modern;
+  sky.intensity = dark.matches ? 1.1 : 1.6;
+}
+
+modernBox.addEventListener("change", () => {
+  try {
+    localStorage.setItem(STORAGE_KEY, modernBox.checked ? "1" : "0");
+  } catch {
+    // not saved, the look still changes
+  }
+  modernBox.blur();
+  applyLook();
+});
+dark.addEventListener("change", applyLook);
+applyLook();
 
 let last = performance.now();
 let pending = 0;
@@ -209,6 +261,8 @@ renderer.setAnimationLoop((now: number) => {
   controls.enabled = !robotView;
   headlight.position.copy(active.position);
   headlight.target.position.set(robot.x, robot.y, 30);
+  sun.position.set(robot.x + 180, robot.y - 120, 320);
+  sun.target.position.set(robot.x, robot.y, 0);
   status();
   renderer.render(scene, active);
 });
