@@ -1,4 +1,4 @@
-# B.A.R.T – Rebuild  ·  Status: Phase 1 ready for testing (free-standing B.A.R.T)
+# B.A.R.T – Rebuild  ·  Status: Phase 1 done, Phase 2 open
 
 Author: Bart4223
 Original: https://github.com/bart4223/B.A.R.T (C++ / Open Inventor, 1999/2000) and the diploma thesis of 7 March 2000
@@ -29,7 +29,7 @@ As in the original, the free-standing robot comes first, then its environment.
 | Phase | Content | Milestone | Status |
 |---|---|---|---|
 | 0 | Read the original, plan | Plan agreed | done |
-| 1 | Free-standing B.A.R.T: model from bart.iv, five joints with limits, driving, turning with the rotation foot, keyboard, both cameras | B.A.R.T can be moved freely | ready for testing |
+| 1 | Free-standing B.A.R.T: model from bart.iv, five joints with limits, driving, turning with the rotation foot, keyboard, both cameras | B.A.R.T can be moved freely | done |
 | 2 | Kinematics: forward and inverse, ball as target (dragger) | Pick up and put down the ball | open |
 | 3 | Labyrinths: load IV files, collision | All 22 labyrinths, drivable by hand | open |
 | 4 | Cave explorer, cave explorer+, Pledge, Bug, Corner | Examples from chapter 7 reproduced | open |

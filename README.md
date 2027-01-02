@@ -12,7 +12,7 @@ environment and put it down at a chosen place. The original was written in C++ w
 ran on a Silicon Graphics O2 and on Windows 95.
 
 ## Status
-Phase 1 is implemented and waiting for testing: B.A.R.T stands free on the floor, drives, turns on
+Phase 1 is done and tested: B.A.R.T stands free on the floor, drives, turns on
 its rotation foot and moves all five joints within their limits. All phases and decisions are listed
 in [ToDo.md](ToDo.md).
 
