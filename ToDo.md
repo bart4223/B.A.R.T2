@@ -1,4 +1,4 @@
-# B.A.R.T – Rebuild  ·  Status: Phase 4 done (searches)
+# B.A.R.T – Rebuild  ·  Status: Phase 5 ready for testing (terminal, console, editor)
 
 Author: Bart4223
 Original: https://github.com/bart4223/B.A.R.T (C++ / Open Inventor, 1999/2000) and the diploma thesis of 7 March 2000
@@ -34,7 +34,7 @@ As in the original, the free-standing robot comes first, then its environment.
 | 2b | Extra: arm avoids collisions with the robot and the ball (switch) | The arm grips without touching anything | done |
 | 3 | Labyrinths: load IV files, collision | All 22 labyrinths, drivable by hand | done |
 | 4 | Cave explorer, cave explorer+, Pledge, Bug, Corner | Examples from chapter 7 reproduced | done |
-| 5 | Terminal window as in the original, console, labyrinth editor (modern look and dark mode already done in phase 1) | Fully usable | open |
+| 5 | Terminal window as in the original, console, labyrinth editor (modern look and dark mode already done in phase 1) | Fully usable | ready for testing |
 | 6 | README, wiki with one GIF per phase | Published | open |
 
 ## Found in the old code
@@ -51,6 +51,7 @@ As in the original, the free-standing robot comes first, then its environment.
 | Calculate_Tool_Point_IKP | Solutions under the chassis are accepted, the arm goes through the robot | refused |
 | Cave explorer+, Pledge | The angle counter is a floating point number compared exactly with 0 | tolerance, in src/core/search.ts, with test |
 | Calculate_Turn_Point | Each object is treated on its own, shared corners are looked up by exact equality; at a corner the order of the objects can decide wrongly (thesis 7.2.2) | the joined outlines of all walls are followed |
+| screen_load.iv | The label of key 5 is named like that of key 1, a click on the digit types 1 | fixed in src/ui/terminalView.ts |
 
 ## Decisions
 - Errors in the original are fixed and documented in the table above

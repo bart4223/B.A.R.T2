@@ -16,7 +16,8 @@ Phase 1 is done and tested: B.A.R.T stands free on the floor, drives, turns on i
 moves all five joints within their limits. Phase 2 is done and tested: B.A.R.T
 picks up a ball and puts it down again. Phase 3 is done and tested: the 22 labyrinths
 of the original can be loaded and driven by hand. Phase 4 is done and tested: the five search
-strategies of chapter 7 run in them. All phases and decisions are listed in [ToDo.md](ToDo.md).
+strategies of chapter 7 run in them. Phase 5 is ready for testing: terminal window, console and
+labyrinth editor. All phases and decisions are listed in [ToDo.md](ToDo.md).
 
 ## Build
 ```
@@ -42,6 +43,7 @@ npm run build   # creates dist/BART.html
 | R, then 1–5 | start a search: cave explorer, cave explorer+, Pledge, Bug, Corner |
 | Space, Esc | stop the search |
 | V | camera: overview or robot view |
+| L | open the console with "load " |
 
 With "Latch arrows" one press on an arrow (key or button) keeps B.A.R.T driving or turning; the same
 arrow, Space or Escape stops it, another arrow changes over. It also stops in front of a wall, for the
@@ -99,6 +101,21 @@ are read off the schematic figures, and two of the examples end in an endless lo
 The walls are followed along their outlines, grown by the radius of the robot. Walls whose grown
 outlines overlap form one obstacle.
 
+## Terminal, console and editor
+"Terminal" opens the terminal window of the original, drawn from its own IV files: the menus Manual,
+Auto and Load slide in, a pressed key sinks and turns green, the news screen shows what happens. In
+Load type the number of a labyrinth and press Enter ("+" for laby+1 to laby+12).
+
+"Console" shows the messages of B.A.R.T and takes commands (arrow up and down repeat earlier ones):
+`load <name>`, `list`, `robot`, `joint <1-5>`, `search <name>`, `stop`, `target <x> <y>`, `take`,
+`put`, `home`, `speed drive|joint <value>`, `view`, `status`, `reset`, `clear`, `help`.
+
+"Editor" shows the labyrinth from above. Draw walls, columns and cones, select and move them, turn
+walls in steps of 15°, set length, radius and texture. It starts with the labyrinth that is loaded;
+the originals are not overwritten, a copy gets a new name. Your own labyrinths are stored in the
+browser or app and appear in the list. "Import" reads an IV file, "Export" writes one in the layout
+of the original. The original had no editor.
+
 ## Differences from the original
 - The robot is selected at start, the original needs M and R first
 - The overview camera follows the robot
@@ -106,7 +123,9 @@ outlines overlap form one obstacle.
 - The exit key E is gone
 - The ball is visible all the time and stays where it is put down
 - T and P instead of A, J and 1 or 2
-- A labyrinth is chosen from a list instead of typing its file name
+- A labyrinth can also be chosen from a list
+- EXIT closes the terminal window instead of ending the program
+- Your own labyrinths can be drawn in the editor
 - Loading a labyrinth puts B.A.R.T and the ball on free spots
 - Wall textures repeat along the wall instead of being stretched over it
 - The searches draw the way; during a search in a labyrinth the camera does not follow
@@ -114,5 +133,5 @@ outlines overlap form one obstacle.
 
 ## Technology
 - TypeScript, esbuild builds a single file, `dist/BART.html`
-- Core without DOM in `src/core` (IV reader, scene, joints, movement, kinematics, ball, collisions, planner, labyrinths, searches), tested with node:test
+- Core without DOM in `src/core` (IV reader, scene, joints, movement, kinematics, ball, collisions, planner, labyrinths, searches, terminal menus, console commands, editor), tested with node:test
 - 3D with three.js, the robot model is read from the original `bart.iv`

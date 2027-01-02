@@ -12,6 +12,7 @@ const ARITY: Record<string, number> = {
   width: 1, height: 1, depth: 1, radius: 1, bottomRadius: 1,
   string: 1, justification: 1, parts: 1, filename: 1,
   wrapS: 1, wrapT: 1, model: 1, blendColor: 3,
+  plane: 4, on: 1, name: 1, size: 1, spacing: 1,
 };
 
 export function parseIv(source: string): IvNode {

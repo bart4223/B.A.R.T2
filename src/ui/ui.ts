@@ -9,7 +9,11 @@ import { toolPosition } from "../core/kinematics.ts";
 import { flatten, type Shape } from "../core/scene.ts";
 import { TICK_MS, base, createRobot, drive, enter, home, isBusy, lift, moveJoint, placement, pose, putDown, take, startSearch, stopSearch, tickArm, tickRobot, turn, type Robot } from "../core/robot.ts";
 import { drawIcon } from "./icon.ts";
-import { LABYRINTHS, TEXTURES } from "./labyrinths.ts";
+import { LABYRINTHS, PLAN_COLORS, TEXTURES } from "./labyrinths.ts";
+import { terminalView } from "./terminalView.ts";
+import { consoleView } from "./consoleView.ts";
+import { editorView, type Library } from "./editorView.ts";
+import type { Command } from "../core/commands.ts";
 import { blocked, obstacles } from "../core/labyrinth.ts";
 import { parseIv } from "../core/iv.ts";
 import { EXAMPLES } from "../core/examples.ts";
@@ -111,7 +115,29 @@ const meshes = flatten(bart).map(createMesh);
 
 // The walls of the labyrinth, rebuilt when another one is chosen
 const labySelect = $<HTMLSelectElement>("laby");
-for (const name of Object.keys(LABYRINTHS)) labySelect.add(new Option(name, name));
+
+// The labyrinths of the original and the own ones of the editor, which are kept in the browser
+const OWN = "bart.labyrinths";
+const own: Record<string, string> = {};
+try {
+  const saved = JSON.parse(localStorage.getItem(OWN) ?? "{}");
+  for (const [name, iv] of Object.entries(saved)) if (typeof iv === "string" && !(name in LABYRINTHS)) own[name] = iv;
+} catch {
+  // storage is optional, there are no own labyrinths then
+}
+
+function sourceOf(name: string): string | undefined {
+  if (Object.hasOwn(LABYRINTHS, name)) return LABYRINTHS[name];
+  return Object.hasOwn(own, name) ? own[name] : undefined;
+}
+
+function listLabyrinths(): void {
+  const chosen = labySelect.value;
+  labySelect.length = 1; // "none"
+  for (const name of [...Object.keys(LABYRINTHS), ...Object.keys(own).sort()]) labySelect.add(new Option(name, name));
+  labySelect.value = sourceOf(chosen) === undefined ? "" : chosen;
+}
+listLabyrinths();
 const labyrinth = new THREE.Group();
 scene.add(labyrinth);
 const textures = new Map<string, THREE.Texture>();
@@ -243,20 +269,28 @@ for (const { name } of EXAMPLES) exampleSelect.add(new Option(name, name));
 // Starts the chosen search, or stops the running one
 function searchButton(): void {
   if (robot.search) return stopSearch(robot);
-  grab((robot) => startSearch(robot, algorithm.value as Algorithm));
-  if (!robot.search) return;
+  runSearch();
+}
+
+function runSearch(): string | null {
+  const refused = grab((robot) => startSearch(robot, algorithm.value as Algorithm));
+  if (refused || !robot.search) return refused;
+  output.log(`Search ${algorithm.value} runs`);
   clearTrail();
   record(true);
+  return null;
 }
 
 // An arrow that stays pressed while the robot drives, see "Latch arrows"
 let latched: string | null = null;
 
-function grab(action: (robot: Robot) => string | null): void {
+function grab(action: (robot: Robot) => string | null): string | null {
   latched = null; // the robot must not drive off after the arm has finished
   const refused = action(robot);
   notice = refused ?? "";
   noticeEnd = refused ? performance.now() + 3000 : 0;
+  if (refused) output.log(refused);
+  return refused;
 }
 
 function place(): void {
@@ -383,6 +417,8 @@ addEventListener("keydown", (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   if (event.target instanceof HTMLSelectElement) return; // the open list handles its own keys
+  if (event.target instanceof HTMLInputElement && event.target.type !== "checkbox") return; // typing
+  if (!$("editor").hidden) return;
   if (robot.search && (key === " " || key === "Escape")) stopSearch(robot);
   else if (latched && (key === " " || key === "Escape")) latched = null;
   else if (key.startsWith("Arrow") && latching()) {
@@ -402,6 +438,10 @@ addEventListener("keydown", (event) => {
   } else if (key === "x") grab(home);
   else if (key === "c") avoidBox.click();
   else if (key === "v") robotView = !robotView;
+  else if (key === "l") {
+    toggle("console", true);
+    output.open("load "); // the original asked for the file here
+  }
   else if (key === "t") grab(take);
   else if (key === "p") grab(putDown);
   else return;
@@ -522,7 +562,7 @@ for (const name of ["pointerup", "pointercancel"]) canvas.addEventListener(name,
 $("camera").addEventListener("click", () => (robotView = !robotView));
 // Starts again, in the chosen labyrinth or on the free floor
 function restart(): void {
-  const source = LABYRINTHS[labySelect.value] ?? "";
+  const source = sourceOf(labySelect.value) ?? "";
   robot = source ? enter(obstacles(source), chassis, avoidBox.checked) : createRobot(chassis, avoidBox.checked);
   robot.speed = Number(speedSelect.value);
   robot.armSpeed = Number(armSpeedSelect.value);
@@ -544,7 +584,7 @@ function restart(): void {
 }
 $("reset").addEventListener("click", restart);
 labySelect.addEventListener("change", () => {
-  buildLabyrinth(LABYRINTHS[labySelect.value] ?? "");
+  buildLabyrinth(sourceOf(labySelect.value) ?? "");
   restart();
   applyLook();
   labySelect.blur(); // the arrow keys belong to the robot again
@@ -569,6 +609,134 @@ exampleSelect.addEventListener("change", () => {
   target = "robot";
   algorithm.value = example.algorithm;
   searchButton();
+});
+
+// Loads a labyrinth by name, "" is the free floor
+function load(name: string): string | null {
+  if (name && sourceOf(name) === undefined) return `There is no labyrinth ${name}`;
+  labySelect.value = name;
+  buildLabyrinth(sourceOf(name) ?? "");
+  restart();
+  applyLook();
+  return null;
+}
+
+// What the terminal window and the console ask for. Returns a refusal.
+function run(command: Command): string | null {
+  switch (command.do) {
+    case "robot":
+      target = "robot";
+      return null;
+    case "joint":
+      target = "joint";
+      joint = command.joint;
+      return null;
+    case "search":
+      if (robot.search) return "A search is already running";
+      algorithm.value = command.algorithm;
+      target = "robot";
+      return runSearch();
+    case "stop":
+      stopSearch(robot);
+      latched = null;
+      return null;
+    case "take":
+      return grab(take);
+    case "put":
+      return grab(putDown);
+    case "home":
+      return grab(home);
+    case "view":
+      robotView = !robotView;
+      return null;
+    case "reset":
+      restart();
+      return null;
+    case "load": {
+      const missing = load(command.name);
+      if (!missing) output.log(command.name ? `${command.name} loaded` : "Free floor");
+      return missing;
+    }
+    case "list":
+      output.log([...Object.keys(LABYRINTHS), ...Object.keys(own).sort()].join(" "));
+      return null;
+    case "status":
+      output.log(`position ${robot.x.toFixed(0)} ${robot.y.toFixed(0)}, target ${robot.target.x.toFixed(0)} ${robot.target.y.toFixed(0)}, ${robot.carrying ? "carries the ball" : "no ball"}`);
+      return null;
+    case "speed": {
+      const select = command.of === "drive" ? speedSelect : armSpeedSelect;
+      select.value = String(command.value);
+      select.dispatchEvent(new Event("change"));
+      return null;
+    }
+    case "target":
+      if (robot.search) return "Not while a search is running";
+      if (blocked(command.x, command.y, 5, robot.walls)) return "That is inside a wall";
+      robot.target = { x: command.x, y: command.y };
+      return null;
+    case "exit":
+      toggle("terminal", false); // the original ended the program here
+      return null;
+    default:
+      return null;
+  }
+}
+
+const output = consoleView($("console"), $("output"), $<HTMLInputElement>("command"), run);
+const terminal = terminalView($<HTMLCanvasElement>("terminal"), run);
+
+function toggle(id: "terminal" | "console", open = $(id).hidden): void {
+  $(id).hidden = !open;
+  $(`${id}Button`).setAttribute("aria-pressed", String(open));
+}
+$("terminalButton").addEventListener("click", (event) => {
+  toggle("terminal");
+  (event.currentTarget as HTMLElement).blur();
+});
+$("consoleButton").addEventListener("click", () => {
+  toggle("console");
+  if (!$("console").hidden) output.open();
+});
+
+const library: Library = {
+  names: () => [...Object.keys(LABYRINTHS), ...Object.keys(own)],
+  read: sourceOf,
+  isOwn: (name) => Object.hasOwn(own, name),
+  save(name, iv) {
+    own[name] = iv;
+    keep();
+    if (labySelect.value === name) load(name); // the saved walls appear at once
+  },
+  remove(name) {
+    const shown = labySelect.value === name;
+    delete own[name];
+    keep();
+    if (shown) load("");
+  },
+  // names the terminal can type: laby, digits and +
+  nextName() {
+    let number = 11;
+    while (sourceOf(`laby${number}`) !== undefined) number++;
+    return `laby${number}`;
+  },
+};
+
+function keep(): void {
+  listLabyrinths();
+  try {
+    localStorage.setItem(OWN, JSON.stringify(own));
+  } catch {
+    output.log("The browser does not keep the labyrinth, export it");
+  }
+}
+
+for (const name of Object.keys(TEXTURES)) $<HTMLSelectElement>("pieceTexture").add(new Option(name, name));
+const editor = editorView($("editor"), library, (texture) => PLAN_COLORS[texture] ?? PLAN_COLORS[""], (name) => void load(name));
+$("editorButton").addEventListener("click", (event) => {
+  (event.currentTarget as HTMLElement).blur();
+  stopSearch(robot);
+  latched = null;
+  editor.open(labySelect.value);
 });
 
 // Classic or modern look, each in light and dark
@@ -647,6 +815,7 @@ const driveTimer = timer((second) => {
   tickRobot(robot);
   if (searching) record(!robot.search);
   if (robot.message) {
+    output.log(robot.message);
     notice = robot.message;
     noticeEnd = time + 8000;
     robot.message = null;
@@ -664,6 +833,7 @@ renderer.setAnimationLoop((now: number) => {
   const elapsed = now - last;
   last = time = now;
   armTimer(elapsed, robot.armSpeed);
+  terminal.draw(elapsed);
   driveTimer(elapsed, robot.speed);
   const { clientWidth: width, clientHeight: height } = canvas;
   renderer.setPixelRatio(devicePixelRatio);

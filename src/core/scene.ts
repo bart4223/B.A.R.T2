@@ -5,11 +5,11 @@ import { identity, multiply, rotation, translation, type Mat4, type Vec3 } from 
 
 export type Override = Record<string, number[]>;
 
-export type Shape = { matrix: Mat4; color: Vec3; texture?: string } & (
+export type Shape = { matrix: Mat4; color: Vec3; texture?: string; name?: string } & (
   | { kind: "cube"; width: number; height: number; depth: number }
   | { kind: "cylinder"; radius: number; height: number }
   | { kind: "cone"; radius: number; height: number }
-  | { kind: "text"; text: string }
+  | { kind: "text"; text: string; size: number }
 );
 
 export function flatten(
@@ -23,6 +23,7 @@ export function flatten(
   let color: Vec3 = [0.8, 0.8, 0.8];
 
   let texture: string | undefined;
+  let size = 10; // of the font
 
   function visit(node: IvNode): void {
     const fields = { ...node.fields, ...(node.name ? overrides[node.name] : undefined) };
@@ -32,9 +33,9 @@ export function flatten(
 
     switch (node.type) {
       case "Separator": {
-        const saved = { matrix, color, texture };
+        const saved = { matrix, color, texture, size };
         node.children.forEach(visit);
-        ({ matrix, color, texture } = saved);
+        ({ matrix, color, texture, size } = saved);
         break;
       }
       case "Group":
@@ -59,17 +60,22 @@ export function flatten(
       case "Texture2":
         texture = String(fields.filename?.[0] ?? "").replace(/\.rgb$/, "");
         break;
+      case "Font":
+        size = one("size", size);
+        break;
+      case "ClipPlane":
+        break; // the terminal window clips at its frame
       case "Cube":
-        shapes.push({ kind: "cube", matrix, color, texture, width: one("width", 2), height: one("height", 2), depth: one("depth", 2) });
+        shapes.push({ name: node.name, kind: "cube", matrix, color, texture, width: one("width", 2), height: one("height", 2), depth: one("depth", 2) });
         break;
       case "Cylinder":
-        shapes.push({ kind: "cylinder", matrix, color, texture, radius: one("radius", 1), height: one("height", 2) });
+        shapes.push({ name: node.name, kind: "cylinder", matrix, color, texture, radius: one("radius", 1), height: one("height", 2) });
         break;
       case "Cone":
         shapes.push({ kind: "cone", matrix, color, texture, radius: one("bottomRadius", 1), height: one("height", 2) });
         break;
       case "Text3":
-        shapes.push({ kind: "text", matrix, color, text: String(fields.string?.[0] ?? "") });
+        shapes.push({ name: node.name, kind: "text", matrix, color, size, text: String(fields.string?.[0] ?? "") });
         break;
       default:
         throw new Error(`Unsupported node ${node.type}`);

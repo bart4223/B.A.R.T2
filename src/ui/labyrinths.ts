@@ -53,4 +53,9 @@ export const LABYRINTHS: Record<string, string> = {
   "laby+12": l21,
 };
 
+// Colors of the textures in the plan of the editor
+export const PLAN_COLORS: Record<string, string> = {
+  "": "#b9b9b9", bluerock: "#5a7fa8", brick: "#b4573f", moonrock: "#8d8d84", river: "#4f8f86", wall: "#c9b48f", wood: "#a8743d",
+};
+
 export const TEXTURES: Record<string, string> = { bluerock, brick, moonrock, river, wall, wood };
