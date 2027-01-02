@@ -1,7 +1,8 @@
-// State of the free-standing robot: position, rotation foot and arm
+// State of the robot: position, rotation foot, arm and the labyrinth around it
 import { HOME, atTarget, eta, lineA, normalize, stepJoint, stepTowards } from "./joints.ts";
-import { PUT_DISTANCE, above, grip, underRobot, world, type Spot } from "./ball.ts";
+import { BALL_RADIUS, PUT_DISTANCE, above, grip, underRobot, world, type Spot } from "./ball.ts";
 import type { Box } from "./collision.ts";
+import { ROBOT_RADIUS, blocked, deepest, type Obstacle } from "./labyrinth.ts";
 import { plan } from "./planner.ts";
 import type { Base } from "./kinematics.ts";
 import { multiply, rotation, translation, type Mat4 } from "./math.ts";
@@ -27,11 +28,32 @@ export interface Robot {
   task: { action: "take" | "put"; path: number[][]; next: number; gripAt: number; spot: Spot } | null;
   avoid: boolean; // move the arm around the robot and the ball
   chassis: Box[];
+  walls: Obstacle[]; // the loaded labyrinth, empty without one
 }
 
-export function createRobot(chassis: Box[] = [], avoid = false): Robot {
+export function createRobot(chassis: Box[] = [], avoid = false, walls: Obstacle[] = []): Robot {
   return { x: 0, y: 0, heading: Math.PI / 2, foot: FOOT_IN, footMotion: null, joints: [...HOME], homing: false,
-    ball: { x: 55, y: 40 }, carrying: false, task: null, avoid, chassis };
+    ball: { x: 55, y: 40 }, carrying: false, task: null, avoid, chassis, walls };
+}
+
+// A new robot in a labyrinth: as near to the middle as it fits, the ball on a free spot beside it
+export function enter(walls: Obstacle[], chassis: Box[] = [], avoid = false): Robot {
+  const robot = createRobot(chassis, avoid, walls);
+  const ring = (radius: number, from: Spot): Spot[] =>
+    Array.from({ length: radius ? 36 : 1 }, (_, i) => ({
+      x: from.x + radius * Math.cos((i * Math.PI) / 18),
+      y: from.y + radius * Math.sin((i * Math.PI) / 18),
+    }));
+  const near = (from: Spot, radii: number[], free: (spot: Spot) => boolean): Spot | undefined =>
+    radii.flatMap((radius) => ring(radius, from)).find(free);
+  const start = near({ x: 0, y: 0 }, Array.from({ length: 50 }, (_, i) => i * 10),
+    (spot) => !blocked(spot.x, spot.y, ROBOT_RADIUS, walls));
+  if (start) Object.assign(robot, { x: start.x, y: start.y });
+  const fits = (spot: Spot): boolean =>
+    !underRobot(spot, base(robot)) && !blocked(spot.x, spot.y, BALL_RADIUS + 2, walls) && grip(spot, base(robot)) !== null;
+  const usual = { x: robot.x + robot.ball.x, y: robot.y + robot.ball.y };
+  robot.ball = fits(usual) ? usual : near(robot, [68, 60, 75], fits) ?? usual;
+  return robot;
 }
 
 export function isBusy(robot: Robot): boolean {
@@ -45,8 +67,13 @@ export function drive(robot: Robot, direction: 1 | -1): void {
     robot.footMotion = "retracting";
     return;
   }
-  robot.x += direction * STEP_TRANSLATION * Math.cos(robot.heading);
-  robot.y += direction * STEP_TRANSLATION * Math.sin(robot.heading);
+  const x = robot.x + direction * STEP_TRANSLATION * Math.cos(robot.heading);
+  const y = robot.y + direction * STEP_TRANSLATION * Math.sin(robot.heading);
+  // as in the original the robot is a circle; if it already overlaps a wall it may only move out
+  const inside = deepest(x, y, ROBOT_RADIUS, robot.walls);
+  if (inside > 0 && inside >= deepest(robot.x, robot.y, ROBOT_RADIUS, robot.walls)) return;
+  robot.x = x;
+  robot.y = y;
 }
 
 // Turning needs the robot standing on its foot. 1 = left, -1 = right.
@@ -71,7 +98,7 @@ export function home(robot: Robot): string | null {
     robot.homing = true;
     return null;
   }
-  const around = world(robot.chassis, base(robot), robot.carrying ? null : robot.ball, robot.carrying);
+  const around = world(robot.chassis, base(robot), robot.carrying ? null : robot.ball, robot.carrying, robot.walls);
   const path = plan(robot.joints, HOME, around, []);
   if (!path) return "No free way for the arm";
   robot.task = { action: robot.carrying ? "take" : "put", path, next: 0, gripAt: -1, spot: robot.ball };
@@ -93,9 +120,9 @@ function reachFor(robot: Robot, action: "take" | "put", spot: Spot): string | nu
     // on the way back it is the other way round
     const take = action === "take";
     const detours = above(spot, base(robot));
-    const way = plan(robot.joints, target, world(robot.chassis, base(robot), take ? spot : null, !take), detours);
-    const home = plan(target, HOME, world(robot.chassis, base(robot), take ? null : spot, take), detours);
-    if (!way || !home) return "The arm would hit the robot there, turn or drive a little";
+    const way = plan(robot.joints, target, world(robot.chassis, base(robot), take ? spot : null, !take, robot.walls), detours);
+    const home = plan(target, HOME, world(robot.chassis, base(robot), take ? null : spot, take, robot.walls), detours);
+    if (!way || !home) return "The arm would hit something there, turn or drive a little";
     there = way;
     back = home;
   }
@@ -115,10 +142,12 @@ export function take(robot: Robot): string | null {
 export function putDown(robot: Robot): string | null {
   if (isBusy(robot)) return "B.A.R.T is still moving";
   if (!robot.carrying) return "B.A.R.T carries no ball";
-  return reachFor(robot, "put", {
+  const spot = {
     x: robot.x + PUT_DISTANCE * Math.cos(robot.heading),
     y: robot.y + PUT_DISTANCE * Math.sin(robot.heading),
-  });
+  };
+  if (blocked(spot.x, spot.y, BALL_RADIUS, robot.walls)) return "There is a wall in front";
+  return reachFor(robot, "put", spot);
 }
 
 // Advances the automatic movements by one timer tick

@@ -17,6 +17,7 @@
   button[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
   .group { display:flex; gap:4px; }
   [data-arrow] { min-width:36px; user-select:none; touch-action:none; }
+  select { font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:5px; padding:3px 6px; }
   button:disabled { opacity:.4; cursor:default; }
   label { display:flex; gap:5px; align-items:center; cursor:pointer; }
 
@@ -42,6 +43,7 @@
   <span class="group" title="J, then 1–5">Joint <button id="joint0"></button><button id="joint1"></button><button id="joint2"></button><button id="joint3"></button><button id="joint4"></button></span>
   <span class="group"><button data-arrow="ArrowLeft" aria-label="Left">←</button><button data-arrow="ArrowUp" aria-label="Forward">↑</button><button data-arrow="ArrowDown" aria-label="Backward">↓</button><button data-arrow="ArrowRight" aria-label="Right">→</button></span>
   <span class="group"><button id="take" title="T">Take ball</button><button id="put" title="P">Put down</button></span>
+  <label>Labyrinth <select id="laby"><option value="">none</option></select></label>
   <label title="C"><input type="checkbox" id="avoid"> Avoid collisions</label>
   <span class="group"><button id="home" title="X">Arm home</button><button id="camera" title="V">Robot view</button><button id="reset">Reset</button></span>
   <label><input type="checkbox" id="modern"> Modern look</label>

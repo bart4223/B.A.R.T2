@@ -1,5 +1,6 @@
-// Does the arm touch the chassis, the wheels, the floor or the ball?
+// Does the arm touch the chassis, the wheels, the floor, the ball or a wall?
 // Everything is calculated in the robot frame: x to the right, y forward.
+import { depth, type Obstacle } from "./labyrinth.ts";
 import { toolPosition } from "./kinematics.ts";
 import type { IvNode } from "./iv.ts";
 import { flatten } from "./scene.ts";
@@ -21,7 +22,7 @@ export function chassisBoxes(bart: IvNode): Box[] {
     has(node, "Fussbein") && !has(node, "Gelenk_Theta1") ? node : node.children.map(find).find(Boolean);
   const chassis = find(bart)!;
   return flatten(chassis).flatMap((shape) => {
-    if (shape.kind === "text") return [];
+    if (shape.kind === "text" || shape.kind === "cone") return [];
     const half: Vec3 =
       shape.kind === "cube" ? [shape.width / 2, shape.height / 2, shape.depth / 2] : [shape.radius, shape.height / 2, shape.radius];
     const m = shape.matrix;
@@ -60,12 +61,15 @@ export interface World {
   floor: number; // height of the floor, below zero while the robot stands on its foot
   ball: Vec3 | null; // the ball on the floor
   carried: number; // radius of the ball at the tool, 0 without one
+  walls: Obstacle[]; // the labyrinth, in the robot frame
 }
 
 export function collides(joints: readonly number[], world: World): boolean {
   const { links, tool } = armPoints(joints);
   const hits = (p: Vec3, thickness: number): boolean =>
-    p[2] < world.floor + thickness - 0.01 || world.chassis.some((box) => distance(p, box) < thickness);
+    p[2] < world.floor + thickness - 0.01 ||
+    world.chassis.some((box) => distance(p, box) < thickness) ||
+    world.walls.some((wall) => p[2] - thickness < world.floor + wall.height && depth(p[0], p[1], thickness, wall) > 0);
   for (const [index, [from, to]] of links.entries()) {
     const length = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
     const steps = Math.ceil(length / 2);

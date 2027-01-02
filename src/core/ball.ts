@@ -2,6 +2,7 @@
 import type { World, Box } from "./collision.ts";
 import { solve, type Base } from "./kinematics.ts";
 import type { Vec3 } from "./math.ts";
+import type { Obstacle } from "./labyrinth.ts";
 
 export const BALL_RADIUS = 5;
 export const PUT_DISTANCE = 75; // the ball is put down this far in front of the robot
@@ -31,7 +32,7 @@ export function grip(spot: Spot, base: Base): number[] | null {
 }
 
 // The surroundings of the arm, seen from the robot
-export function world(chassis: Box[], base: Base, ball: Spot | null, carrying: boolean): World {
+export function world(chassis: Box[], base: Base, ball: Spot | null, carrying: boolean, walls: Obstacle[] = []): World {
   const local = (spot: Spot): Vec3 => {
     const dx = spot.x - base.x;
     const dy = spot.y - base.y;
@@ -39,7 +40,11 @@ export function world(chassis: Box[], base: Base, ball: Spot | null, carrying: b
     const s = Math.sin(base.heading);
     return [dx * s - dy * c, dx * c + dy * s, BALL_RADIUS - base.lift];
   };
-  return { chassis, floor: -base.lift, ball: ball && local(ball), carried: carrying ? BALL_RADIUS : 0 };
+  const turned = walls.map((wall) => {
+    const [x, y] = local(wall);
+    return wall.kind === "box" ? { ...wall, x, y, angle: wall.angle - base.heading + Math.PI / 2 } : { ...wall, x, y };
+  });
+  return { chassis, floor: -base.lift, ball: ball && local(ball), carried: carrying ? BALL_RADIUS : 0, walls: turned };
 }
 
 // Poses high above a spot, used as detours

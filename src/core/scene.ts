@@ -5,9 +5,10 @@ import { identity, multiply, rotation, translation, type Mat4, type Vec3 } from 
 
 export type Override = Record<string, number[]>;
 
-export type Shape = { matrix: Mat4; color: Vec3 } & (
+export type Shape = { matrix: Mat4; color: Vec3; texture?: string } & (
   | { kind: "cube"; width: number; height: number; depth: number }
   | { kind: "cylinder"; radius: number; height: number }
+  | { kind: "cone"; radius: number; height: number }
   | { kind: "text"; text: string }
 );
 
@@ -21,6 +22,8 @@ export function flatten(
   let matrix = start;
   let color: Vec3 = [0.8, 0.8, 0.8];
 
+  let texture: string | undefined;
+
   function visit(node: IvNode): void {
     const fields = { ...node.fields, ...(node.name ? overrides[node.name] : undefined) };
     const numbers = (name: string, fallback: number[]): number[] => (fields[name] as number[] | undefined) ?? fallback;
@@ -29,9 +32,9 @@ export function flatten(
 
     switch (node.type) {
       case "Separator": {
-        const saved = { matrix, color };
+        const saved = { matrix, color, texture };
         node.children.forEach(visit);
-        ({ matrix, color } = saved);
+        ({ matrix, color, texture } = saved);
         break;
       }
       case "Group":
@@ -53,11 +56,17 @@ export function flatten(
       case "Material":
         color = numbers("diffuseColor", color) as Vec3;
         break;
+      case "Texture2":
+        texture = String(fields.filename?.[0] ?? "").replace(/\.rgb$/, "");
+        break;
       case "Cube":
-        shapes.push({ kind: "cube", matrix, color, width: one("width", 2), height: one("height", 2), depth: one("depth", 2) });
+        shapes.push({ kind: "cube", matrix, color, texture, width: one("width", 2), height: one("height", 2), depth: one("depth", 2) });
         break;
       case "Cylinder":
-        shapes.push({ kind: "cylinder", matrix, color, radius: one("radius", 1), height: one("height", 2) });
+        shapes.push({ kind: "cylinder", matrix, color, texture, radius: one("radius", 1), height: one("height", 2) });
+        break;
+      case "Cone":
+        shapes.push({ kind: "cone", matrix, color, texture, radius: one("bottomRadius", 1), height: one("height", 2) });
         break;
       case "Text3":
         shapes.push({ kind: "text", matrix, color, text: String(fields.string?.[0] ?? "") });

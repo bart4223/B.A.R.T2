@@ -2,14 +2,16 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import bartSource from "../../resources/bart.iv";
 import floorImage from "../../resources/bluerock.png";
-import { parseIv } from "../core/iv.ts";
 import { multiply, scaling, translation, type Mat4 } from "../core/math.ts";
 import { BALL_RADIUS, REACH_MAX, REACH_MIN, grip } from "../core/ball.ts";
 import { chassisBoxes } from "../core/collision.ts";
 import { toolPosition } from "../core/kinematics.ts";
 import { flatten, type Shape } from "../core/scene.ts";
-import { TICK_MS, base, createRobot, drive, home, isBusy, lift, moveJoint, placement, pose, putDown, take, tick, turn, type Robot } from "../core/robot.ts";
+import { TICK_MS, base, createRobot, drive, enter, home, isBusy, lift, moveJoint, placement, pose, putDown, take, tick, turn, type Robot } from "../core/robot.ts";
 import { drawIcon } from "./icon.ts";
+import { LABYRINTHS, TEXTURES } from "./labyrinths.ts";
+import { blocked, obstacles } from "../core/labyrinth.ts";
+import { parseIv } from "../core/iv.ts";
 
 const bart = parseIv(bartSource);
 const chassis = chassisBoxes(bart);
@@ -45,7 +47,7 @@ sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.radius = 4;
 sun.shadow.bias = -0.0005;
 sun.shadow.normalBias = 0.5;
-Object.assign(sun.shadow.camera, { left: -160, right: 160, top: 160, bottom: -160, near: 1, far: 900 });
+Object.assign(sun.shadow.camera, { near: 1, far: 1500 });
 scene.add(sky, sun, sun.target);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -104,6 +106,79 @@ function createMesh(shape: Shape): THREE.Mesh {
 }
 
 const meshes = flatten(bart).map(createMesh);
+
+// The walls of the labyrinth, rebuilt when another one is chosen
+const labySelect = $<HTMLSelectElement>("laby");
+for (const name of Object.keys(LABYRINTHS)) labySelect.add(new Option(name, name));
+const labyrinth = new THREE.Group();
+scene.add(labyrinth);
+const textures = new Map<string, THREE.Texture>();
+
+function texture(name: string): THREE.Texture {
+  let map = textures.get(name);
+  if (!map) {
+    map = new THREE.TextureLoader().load(TEXTURES[name]);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    textures.set(name, map);
+  }
+  return map;
+}
+
+const TILE = 100; // one picture covers this length of a wall, as high as the walls are
+
+// A box whose texture repeats along the wall and stands upright on all sides
+function wallBox(width: number, height: number, depth: number): THREE.BufferGeometry {
+  const geometry = new THREE.BoxGeometry(width, height, depth);
+  const { position, normal, uv } = geometry.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i) / TILE;
+    const y = position.getY(i) / TILE;
+    const z = position.getZ(i) / TILE;
+    if (normal.getX(i)) uv.setXY(i, y, z);
+    else if (normal.getY(i)) uv.setXY(i, x, z);
+    else uv.setXY(i, x, y);
+  }
+  return geometry;
+}
+
+// Round shapes stand along y, as in Inventor; the file turns them upright
+function roundShape(top: number, bottom: number, height: number): THREE.BufferGeometry {
+  const geometry = new THREE.CylinderGeometry(top, bottom, height, 48);
+  const { uv } = geometry.attributes;
+  const around = (2 * Math.PI * bottom) / TILE;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(1, Math.round(around)), uv.getY(i) * (height / TILE));
+  return geometry;
+}
+
+function buildLabyrinth(source: string): void {
+  for (const wall of labyrinth.children as THREE.Mesh[]) {
+    wall.geometry.dispose();
+    for (const look of looks.filter((look) => look.mesh === wall)) {
+      look.classic.dispose();
+      look.modern.dispose();
+      looks.splice(looks.indexOf(look), 1);
+    }
+  }
+  labyrinth.clear();
+  if (!source) return;
+  for (const shape of flatten(parseIv(source))) {
+    if (shape.kind === "text") continue;
+    const geometry =
+      shape.kind === "cube" ? wallBox(shape.width, shape.height, shape.depth)
+      : roundShape(shape.kind === "cone" ? 0 : shape.radius, shape.radius, shape.height);
+    // a textured wall shows the picture in its own colors
+    const map = shape.texture ? texture(shape.texture) : null;
+    const color = map ? new THREE.Color(0xffffff) : new THREE.Color().setRGB(...shape.color, THREE.SRGBColorSpace);
+    const classic = new THREE.MeshLambertMaterial({ color, map });
+    const mesh = new THREE.Mesh(geometry, classic);
+    mesh.matrixAutoUpdate = false;
+    mesh.matrix.fromArray(shape.matrix);
+    mesh.castShadow = mesh.receiveShadow = true;
+    looks.push({ mesh, classic, modern: new THREE.MeshStandardMaterial({ color, map, roughness: 0.75 }) });
+    labyrinth.add(mesh);
+  }
+}
 
 // The ball, and a flag that marks it while it lies on the floor
 function part(geometry: THREE.BufferGeometry, color: number): THREE.Mesh {
@@ -214,6 +289,7 @@ function arrow(key: string): void {
 addEventListener("keydown", (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  if (event.target === labySelect) return; // the open list handles its own keys
   if (key.startsWith("Arrow")) arrow(key);
   else if (key === "m") target = null;
   else if (key === "r") target = "robot";
@@ -295,17 +371,35 @@ canvas.addEventListener(
 canvas.addEventListener("pointermove", (event) => {
   if (!dragging) return;
   const point = floorPoint(event, overview);
-  if (point) robot.ball = { x: point.x + dragging.x, y: point.y + dragging.y };
+  if (!point) return;
+  const spot = { x: point.x + dragging.x, y: point.y + dragging.y };
+  if (!blocked(spot.x, spot.y, BALL_RADIUS, robot.walls)) robot.ball = spot; // not into a wall
 });
 for (const name of ["pointerup", "pointercancel"]) canvas.addEventListener(name, () => (dragging = null));
 $("camera").addEventListener("click", () => (robotView = !robotView));
-$("reset").addEventListener("click", () => {
-  robot = createRobot(chassis, avoidBox.checked);
-  overview.position.set(270, -190, 190);
-  controls.target.set(0, 0, 40);
-  followX = 0;
-  followY = 0;
+// Starts again, in the chosen labyrinth or on the free floor
+function restart(): void {
+  const source = LABYRINTHS[labySelect.value] ?? "";
+  robot = source ? enter(obstacles(source), chassis, avoidBox.checked) : createRobot(chassis, avoidBox.checked);
+  // a labyrinth is first shown as a whole, the free robot from nearby
+  if (source) {
+    overview.position.set(0, -1020, 1250);
+    controls.target.set(0, -60, 0);
+  } else {
+    overview.position.set(270, -190, 190);
+    controls.target.set(0, 0, 40);
+  }
+  followX = robot.x;
+  followY = robot.y;
+  dragging = null;
   noticeEnd = 0;
+}
+$("reset").addEventListener("click", restart);
+labySelect.addEventListener("change", () => {
+  buildLabyrinth(LABYRINTHS[labySelect.value] ?? "");
+  restart();
+  applyLook();
+  labySelect.blur(); // the arrow keys belong to the robot again
 });
 
 // Classic or modern look, each in light and dark
@@ -323,7 +417,12 @@ function applyLook(): void {
   document.body.classList.toggle("modern", modern);
   const back = modern ? (dark.matches ? 0x10131a : 0xe6ebf2) : dark.matches ? 0x14181f : 0xbcd3ea;
   scene.background = new THREE.Color(back);
-  scene.fog = modern ? new THREE.Fog(back, 450, 1300) : null;
+  // a labyrinth is seen from far away and needs a wider view and wider shadows
+  const wide = labySelect.value !== "";
+  scene.fog = modern ? new THREE.Fog(back, wide ? 1500 : 450, wide ? 3500 : 1300) : null;
+  const reach = wide ? 700 : 160;
+  Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach });
+  sun.shadow.camera.updateProjectionMatrix();
   modernFloor.color.set(dark.matches ? 0x252b36 : 0xcdd3dc);
   floor.material = modern ? modernFloor : classicFloor;
   grid.material.opacity = modern ? (dark.matches ? 0.5 : 0.18) : 0.25;

@@ -13,8 +13,9 @@ ran on a Silicon Graphics O2 and on Windows 95.
 
 ## Status
 Phase 1 is done and tested: B.A.R.T stands free on the floor, drives, turns on its rotation foot and
-moves all five joints within their limits. Phase 2 is implemented and waiting for testing: B.A.R.T
-picks up a ball and puts it down again. All phases and decisions are listed in [ToDo.md](ToDo.md).
+moves all five joints within their limits. Phase 2 is done and tested: B.A.R.T
+picks up a ball and puts it down again. Phase 3 is implemented and waiting for testing: the 22 labyrinths
+of the original can be loaded and driven by hand. All phases and decisions are listed in [ToDo.md](ToDo.md).
 
 ## Build
 ```
@@ -56,14 +57,27 @@ floor or the ball: on the way to the ball, back again and with X. If the direct 
 takes a detour over a higher pose. Spots right next to the wheels cannot be gripped without
 touching them: then the grip is refused, turn or drive a little. Manual joint moves are not checked.
 
+## The labyrinths
+Choose one of the 22 labyrinths of the original under "Labyrinth" ("none" is the free floor). They are
+read from the original IV files: walls, rotated walls, columns and cones with their textures. B.A.R.T
+starts as near to the middle as it fits, with the ball beside it; "Reset" starts the labyrinth again.
+
+For driving, B.A.R.T is a circle with radius 75, as in the original: it stops in front of a wall.
+Turning on the spot is always possible. The ball cannot be dragged or put down into a wall. "Avoid
+collisions" also keeps the arm away from the walls; without it, and with manual joint moves, the arm
+can reach through them.
+
 ## Differences from the original
 - The robot is selected at start, the original needs M and R first
 - The overview camera follows the robot
 - The exit key E is gone
 - The ball is visible all the time and stays where it is put down
 - T and P instead of A, J and 1 or 2
+- A labyrinth is chosen from a list instead of typing its file name
+- Loading a labyrinth puts B.A.R.T and the ball on free spots
+- Wall textures repeat along the wall instead of being stretched over it
 
 ## Technology
 - TypeScript, esbuild builds a single file, `dist/BART.html`
-- Core without DOM in `src/core` (IV reader, scene, joints, movement, kinematics, ball, collisions, planner), tested with node:test
+- Core without DOM in `src/core` (IV reader, scene, joints, movement, kinematics, ball, collisions, planner, labyrinths), tested with node:test
 - 3D with three.js, the robot model is read from the original `bart.iv`
