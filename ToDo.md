@@ -1,4 +1,4 @@
-# B.A.R.T – Rebuild  ·  Status: Phase 6 ready for testing (README, wiki)
+# B.A.R.T – Rebuild  ·  Status: all phases done
 
 Author: Bart4223
 Original: https://github.com/bart4223/B.A.R.T (C++ / Open Inventor, 1999/2000) and the diploma thesis of 7 March 2000
@@ -36,7 +36,7 @@ As in the original, the free-standing robot comes first, then its environment.
 | 4 | Cave explorer, cave explorer+, Pledge, Bug, Corner | Examples from chapter 7 reproduced | done |
 | 5 | Terminal window as in the original, console, labyrinth editor (modern look and dark mode already done in phase 1) | Fully usable | done |
 | 5b | Extras: terminal in double size, Application.Dark, suggestions in the console, Reset view | On request | done |
-| 6 | README, wiki with one GIF per phase | Published | ready for testing |
+| 6 | README, wiki with one GIF per phase | Published | done |
 
 ## Found in the old code
 | Place | Finding | Fix |
