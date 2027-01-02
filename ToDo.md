@@ -1,4 +1,4 @@
-# B.A.R.T – Rebuild  ·  Status: all phases done
+# B.A.R.T – Rebuild  ·  Status: phases 0–6 done, 7–9 planned
 
 Author: Bart4223
 Original: https://github.com/bart4223/B.A.R.T (C++ / Open Inventor, 1999/2000) and the diploma thesis of 7 March 2000
@@ -9,7 +9,7 @@ marked object and puts it down at a chosen place. As a Mac app.
 
 ## Scope
 - The original first: same dimensions, same labyrinths, same algorithms, same controls
-- The open points from chapter 8 of the thesis (detection in 3D space, inclined planes, holes) come later
+- The open points from chapter 8 of the thesis (holes, inclined planes, detection in 3D space) follow in phases 7–9
 
 ## Technology
 - TypeScript, esbuild builds a single HTML file (dist/BART.html)
@@ -37,6 +37,11 @@ As in the original, the free-standing robot comes first, then its environment.
 | 5 | Terminal window as in the original, console, labyrinth editor (modern look and dark mode already done in phase 1) | Fully usable | done |
 | 5b | Extras: terminal in double size, Application.Dark, suggestions in the console, Reset view | On request | done |
 | 6 | README, wiki with one GIF per phase | Published | done |
+| 7 | Holes in the floor: load, draw and edit them; B.A.R.T feels the edge and does not fall in; the searches treat it like a wall | All searches get past a hole | planned |
+| 8 | Inclined planes: ramps in labyrinth and editor; B.A.R.T tilts with the floor while driving, arm and ball follow | Up and down a ramp, ball picked up on it | planned |
+| 9 | Detection in 3D space: feel obstacles at any height, not only in the (x,y) plane (low steps, overhanging beams) | B.A.R.T passes under a beam with the arm folded and stops with it raised | planned |
+
+The third point of chapter 8, obstacles that are not parallel to the axes, is already covered: walls can stand at any angle (phase 3, editor in phase 5).
 
 ## Found in the old code
 | Place | Finding | Fix |
