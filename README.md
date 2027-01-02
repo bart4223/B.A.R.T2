@@ -38,7 +38,9 @@ npm run build   # creates dist/BART.html
 
 All functions are also available as buttons. The "Modern look" checkbox switches the window and the
 3D scene (materials, shadows, neutral floor) and is remembered. Both looks follow the system's light or
-dark setting. In the overview, drag to rotate and scroll to zoom.
+dark setting.
+
+Installed as a desktop app, B.A.R.T draws its own Dock icon, a stylized B.A.R.T. In the overview, drag to rotate and scroll to zoom.
 
 ## Differences from the original
 - The robot is selected at start, the original needs M and R first

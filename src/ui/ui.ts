@@ -6,6 +6,7 @@ import { parseIv } from "../core/iv.ts";
 import { multiply, scaling, translation } from "../core/math.ts";
 import { flatten, type Shape } from "../core/scene.ts";
 import { TICK_MS, createRobot, drive, home, lift, moveJoint, placement, pose, tick, turn } from "../core/robot.ts";
+import { drawIcon } from "./icon.ts";
 
 const bart = parseIv(bartSource);
 let robot = createRobot();
@@ -239,6 +240,17 @@ modernBox.addEventListener("change", () => {
 });
 dark.addEventListener("change", applyLook);
 applyLook();
+
+// In the installed desktop app the Dock shows a stylized B.A.R.T
+type Desktop = { app?: { dock: { setIcon(png: string): Promise<unknown> } } };
+const claude = (window as { claude?: { use?: (name: string) => Promise<Desktop | null> } }).claude;
+// window.claude can exist without use(), and the icon must never stop the app
+if (typeof claude?.use === "function") {
+  claude
+    .use("desktop")
+    .then((desktop) => desktop?.app?.dock.setIcon(drawIcon()))
+    .catch(console.error);
+}
 
 let last = performance.now();
 let pending = 0;
