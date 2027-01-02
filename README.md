@@ -14,7 +14,7 @@ ran on a Silicon Graphics O2 and on Windows 95.
 ## Status
 Phase 1 is done and tested: B.A.R.T stands free on the floor, drives, turns on its rotation foot and
 moves all five joints within their limits. Phase 2 is done and tested: B.A.R.T
-picks up a ball and puts it down again. Phase 3 is implemented and waiting for testing: the 22 labyrinths
+picks up a ball and puts it down again. Phase 3 is done and tested: the 22 labyrinths
 of the original can be loaded and driven by hand. All phases and decisions are listed in [ToDo.md](ToDo.md).
 
 ## Build
@@ -30,9 +30,9 @@ npm run build   # creates dist/BART.html
 |---|---|
 | R | move the robot (selected at start) |
 | ↑ ↓ | forward and backward |
-| ← → | turn (the rotation foot extends first) |
+| ← → | turn (the rotation foot extends first, short stop at 0°, 90°, 180° and 270°) |
 | J, then 1–5 | select a joint |
-| ← → | move the selected joint |
+| ← → | move the selected joint (short stop at 0°, 90°, 180° and 270°) |
 | M | manual mode, nothing selected |
 | T | take the ball |
 | P | put the ball down, 75 units in front of the robot |
@@ -40,7 +40,15 @@ npm run build   # creates dist/BART.html
 | C | avoid collisions on or off |
 | V | camera: overview or robot view |
 
-All functions are also available as buttons. The "Modern look" checkbox switches the window and the
+With "Latch arrows" one press on an arrow (key or button) keeps B.A.R.T driving or turning; the same
+arrow, Space or Escape stops it, another arrow changes over. It also stops in front of a wall, for the
+arm and when the window loses the focus. Joints still move only while an arrow is held.
+
+"Speed" sets how fast B.A.R.T moves (0.5×, 1×, 2× or 4×): driving, turning, the joints, the rotation
+foot and the automatic arm movements. The pause at a right angle stays the same.
+
+All functions are also available as buttons in the toolbar at the top; position, heading, foot, arm and
+ball are shown in a panel at the bottom right. The "Modern look" checkbox switches the window and the
 3D scene (materials, shadows, neutral floor) and is remembered. Both looks follow the system's light or
 dark setting.
 
@@ -70,6 +78,7 @@ can reach through them.
 ## Differences from the original
 - The robot is selected at start, the original needs M and R first
 - The overview camera follows the robot
+- Turning and moving a joint by hand stop for a moment at every right angle
 - The exit key E is gone
 - The ball is visible all the time and stays where it is put down
 - T and P instead of A, J and 1 or 2

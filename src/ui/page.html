@@ -10,12 +10,23 @@
   @media (prefers-color-scheme: dark) { :root { --bg:#1b1d21; --ink:#e8e8e8; --line:#555; --accent:#3d9bff; } }
   html, body { margin:0; height:100%; }
   body { display:flex; flex-direction:column; background:var(--bg); color:var(--ink); font:14px system-ui, sans-serif; }
-  header, footer { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; padding:8px 12px; }
-  header strong { font-size:16px; }
-  #view { flex:1; min-height:0; width:100%; display:block; touch-action:none; }
+  header { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; padding:8px 12px; }
+  main { position:relative; flex:1; min-height:0; }
+  #view { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  /* the information floats over the scene, bottom right, about square */
+  #panel { position:absolute; right:12px; bottom:12px; box-sizing:border-box; width:230px; min-height:230px; display:flex; flex-direction:column; gap:10px; padding:14px 16px; background:var(--bg); border:1px solid var(--line); border-radius:10px; box-shadow:0 8px 28px rgba(0,0,0,.25); }
+  #panel strong { font-size:18px; }
+  #panel dl { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; margin:0; font-variant-numeric:tabular-nums; }
+  #panel dt { opacity:.65; }
+  #panel dd { margin:0; text-align:right; }
+  #panel p { margin:0; }
+  #notice { color:#d9480f; font-weight:600; }
+  #notice:empty { display:none; }
+  #hint { margin-top:auto !important; font-size:12px; opacity:.65; }
+  @media (max-width:600px), (max-height:480px) { #panel { width:180px; min-height:180px; right:8px; bottom:8px; padding:8px 10px; gap:4px; font-size:12px; } #panel dl { gap:1px 8px; } #hint { display:none; } }
   button { font:inherit; color:inherit; background:transparent; border:1px solid var(--line); border-radius:5px; padding:4px 10px; cursor:pointer; }
   button[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
-  .group { display:flex; gap:4px; }
+  .group { display:flex; gap:4px; align-items:center; }
   [data-arrow] { min-width:36px; user-select:none; touch-action:none; }
   select { font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:5px; padding:3px 6px; }
   button:disabled { opacity:.4; cursor:default; }
@@ -23,10 +34,9 @@
 
   /* modern look: the scene fills the window, the controls float above it */
   body.modern { position:relative; --glass:rgba(255,255,255,.72); --line:rgba(20,30,50,.14); --accent:#3b6cf6; }
-  body.modern #view { position:absolute; inset:0; height:100%; }
-  body.modern header, body.modern footer { position:absolute; z-index:1; left:12px; background:var(--glass); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border:1px solid var(--line); border-radius:16px; box-shadow:0 8px 28px rgba(0,0,0,.16); }
-  body.modern header { top:12px; }
-  body.modern footer { bottom:12px; right:12px; justify-content:center; }
+  body.modern main { position:absolute; inset:0; }
+  body.modern header, body.modern #panel { background:var(--glass); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); border:1px solid var(--line); border-radius:16px; box-shadow:0 8px 28px rgba(0,0,0,.16); }
+  body.modern header { position:absolute; z-index:1; top:12px; left:12px; right:12px; justify-content:center; }
   body.modern button { border-radius:999px; background:rgba(127,137,160,.12); border-color:transparent; transition:background .15s, transform .1s; }
   body.modern button:hover { background:rgba(127,137,160,.26); }
   body.modern button:active { transform:scale(.95); }
@@ -36,19 +46,34 @@
 </style>
 </head>
 <body>
-<header><strong>B.A.R.T</strong><span id="status"></span></header>
-<canvas id="view"></canvas>
-<footer>
+<header>
   <span class="group"><button id="robot" title="R">Robot</button></span>
   <span class="group" title="J, then 1–5">Joint <button id="joint0"></button><button id="joint1"></button><button id="joint2"></button><button id="joint3"></button><button id="joint4"></button></span>
   <span class="group"><button data-arrow="ArrowLeft" aria-label="Left">←</button><button data-arrow="ArrowUp" aria-label="Forward">↑</button><button data-arrow="ArrowDown" aria-label="Backward">↓</button><button data-arrow="ArrowRight" aria-label="Right">→</button></span>
+  <label>Speed <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></label>
+  <label title="One press starts driving, the next one stops"><input type="checkbox" id="latch"> Latch arrows</label>
   <span class="group"><button id="take" title="T">Take ball</button><button id="put" title="P">Put down</button></span>
   <label>Labyrinth <select id="laby"><option value="">none</option></select></label>
   <label title="C"><input type="checkbox" id="avoid"> Avoid collisions</label>
   <span class="group"><button id="home" title="X">Arm home</button><button id="camera" title="V">Robot view</button><button id="reset">Reset</button></span>
   <label><input type="checkbox" id="modern"> Modern look</label>
-  <span id="hint"></span>
-</footer>
+</header>
+<main>
+  <canvas id="view"></canvas>
+  <aside id="panel">
+    <strong>B.A.R.T</strong>
+    <dl id="status">
+      <dt>Position</dt><dd id="position"></dd>
+      <dt>Heading</dt><dd id="heading"></dd>
+      <dt>Foot</dt><dd id="foot"></dd>
+      <dt>Tool</dt><dd id="tool"></dd>
+      <dt>Arm</dt><dd id="arm"></dd>
+      <dt>Ball</dt><dd id="ballState"></dd>
+    </dl>
+    <p id="notice" role="status"></p>
+    <p id="hint"></p>
+  </aside>
+</main>
 <!-- script -->
 </body>
 </html>

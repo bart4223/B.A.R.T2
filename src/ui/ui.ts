@@ -206,7 +206,11 @@ scene.add(ring);
 let notice = "";
 let noticeEnd = 0;
 
+// An arrow that stays pressed while the robot drives, see "Latch arrows"
+let latched: string | null = null;
+
 function grab(action: (robot: Robot) => string | null): void {
+  latched = null; // the robot must not drive off after the arm has finished
   const refused = action(robot);
   notice = refused ?? "";
   noticeEnd = refused ? performance.now() + 3000 : 0;
@@ -251,19 +255,23 @@ function camera(): THREE.PerspectiveCamera {
 
 function status(): void {
   const degrees = (a: number): string => `${Math.round((a * 180) / Math.PI)}°`;
-  $("status").textContent = [
-    `Position ${robot.x.toFixed(0)} / ${robot.y.toFixed(0)}`,
-    `Heading ${degrees(robot.heading)}`,
-    `Foot ${robot.footMotion ?? (robot.foot > 4 ? "out" : "in")}`,
-    robot.homing || (robot.task && robot.task.next > robot.task.gripAt) ? "Arm going home" : "",
-    `Tool ${toolPosition(robot.joints, base(robot)).map((v) => v.toFixed(0)).join(" / ")}`,
-    robot.carrying ? "Carrying the ball" : grip(robot.ball, base(robot)) ? "Ball in reach" : "Ball out of reach",
-    performance.now() < noticeEnd ? notice : "",
-  ].filter(Boolean).join("  ·  ");
+  const task = robot.task;
+  const rows = {
+    position: `${robot.x.toFixed(0)} / ${robot.y.toFixed(0)}`,
+    heading: degrees(robot.heading),
+    foot: robot.footMotion ?? (robot.foot > 4 ? "out" : "in"),
+    tool: toolPosition(robot.joints, base(robot)).map((v) => v.toFixed(0)).join(" / "),
+    arm: robot.homing || (task && task.next > task.gripAt) ? "going home" : task ? "gripping" : "ready",
+    ballState: robot.carrying ? "carried" : grip(robot.ball, base(robot)) ? "in reach" : "out of reach",
+    notice: performance.now() < noticeEnd ? notice : "",
+  };
+  for (const [id, text] of Object.entries(rows)) if ($(id).textContent !== text) $(id).textContent = text;
   robot.joints.forEach((angle, i) => {
     $(`joint${i}`).textContent = `${i + 1}: ${degrees(angle)}`;
     $(`joint${i}`).setAttribute("aria-pressed", String(target === "joint" && joint === i));
   });
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-arrow]"))
+    button.setAttribute("aria-pressed", String(latched === button.dataset.arrow));
   $("robot").setAttribute("aria-pressed", String(target === "robot"));
   $("camera").setAttribute("aria-pressed", String(robotView));
   $<HTMLButtonElement>("take").disabled = robot.carrying || isBusy(robot);
@@ -286,11 +294,53 @@ function arrow(key: string): void {
   }
 }
 
+const latchBox = $<HTMLInputElement>("latch");
+try {
+  latchBox.checked = localStorage.getItem("bart.latch") === "1";
+} catch {
+  // storage is optional, the mode is off by default
+}
+latchBox.addEventListener("change", () => {
+  latched = null;
+  try {
+    localStorage.setItem("bart.latch", latchBox.checked ? "1" : "0");
+  } catch {
+    // not saved, the mode still changes
+  }
+  latchBox.blur();
+});
+
+const latching = (): boolean => latchBox.checked && target === "robot";
+
+// Latches an arrow, releases it, or changes over to another one
+function latch(key: string): void {
+  latched = latched === key ? null : key;
+  if (latched) driveOn();
+}
+
+// Repeats the latched arrow and releases it in front of a wall
+function driveOn(): void {
+  if (!latched) return;
+  const { x, y, heading } = robot;
+  arrow(latched);
+  if (!isBusy(robot) && robot.rest === 0 && robot.x === x && robot.y === y && robot.heading === heading) {
+    latched = null;
+    notice = "Stopped at a wall";
+    noticeEnd = performance.now() + 3000;
+  }
+}
+addEventListener("blur", () => (latched = null));
+
 addEventListener("keydown", (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-  if (event.target === labySelect) return; // the open list handles its own keys
-  if (key.startsWith("Arrow")) arrow(key);
+  if (event.target instanceof HTMLSelectElement) return; // the open list handles its own keys
+  if (latched && (key === " " || key === "Escape")) latched = null;
+  else if (key.startsWith("Arrow") && latching()) {
+    if (!event.repeat) latch(key);
+  } else if (key.startsWith("Arrow")) {
+    if (!event.repeat) hold(key); // the repeat follows the chosen speed, not the keyboard
+  }
   else if (key === "m") target = null;
   else if (key === "r") target = "robot";
   else if (key === "j") target = "joint";
@@ -306,17 +356,44 @@ addEventListener("keydown", (event) => {
   event.preventDefault();
 });
 
-// On-screen buttons, held buttons repeat like a held key
-let held = 0;
-const release = (): void => clearInterval(held);
+// A held key or button moves once at once and repeats after a moment
+const HOLD_DELAY = 250;
+let held: { key: string; since: number } | null = null;
+
+function hold(key: string): void {
+  held = { key, since: performance.now() };
+  arrow(key);
+}
+
+const release = (): void => void (held = null);
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-arrow]")) {
   button.addEventListener("pointerdown", () => {
-    release();
-    arrow(button.dataset.arrow!);
-    held = window.setInterval(() => arrow(button.dataset.arrow!), 60);
+    if (latching()) return latch(button.dataset.arrow!);
+    hold(button.dataset.arrow!);
   });
 }
 for (const name of ["pointerup", "pointercancel", "blur"]) addEventListener(name, release);
+addEventListener("keyup", (event) => {
+  if (event.key === held?.key) release();
+});
+
+const speedSelect = $<HTMLSelectElement>("speed");
+try {
+  const saved = localStorage.getItem("bart.speed");
+  if ([...speedSelect.options].some((option) => option.value === saved)) speedSelect.value = saved!;
+} catch {
+  // storage is optional, normal speed is the default
+}
+robot.speed = Number(speedSelect.value);
+speedSelect.addEventListener("change", () => {
+  robot.speed = Number(speedSelect.value);
+  try {
+    localStorage.setItem("bart.speed", speedSelect.value);
+  } catch {
+    // not saved, the speed still changes
+  }
+  speedSelect.blur();
+});
 $("robot").addEventListener("click", () => (target = "robot"));
 for (let i = 0; i < 5; i++) {
   $(`joint${i}`).addEventListener("click", () => {
@@ -381,6 +458,7 @@ $("camera").addEventListener("click", () => (robotView = !robotView));
 function restart(): void {
   const source = LABYRINTHS[labySelect.value] ?? "";
   robot = source ? enter(obstacles(source), chassis, avoidBox.checked) : createRobot(chassis, avoidBox.checked);
+  robot.speed = Number(speedSelect.value);
   // a labyrinth is first shown as a whole, the free robot from nearby
   if (source) {
     overview.position.set(0, -1020, 1250);
@@ -392,6 +470,7 @@ function restart(): void {
   followX = robot.x;
   followY = robot.y;
   dragging = null;
+  latched = null;
   noticeEnd = 0;
 }
 $("reset").addEventListener("click", restart);
@@ -457,10 +536,18 @@ if (typeof claude?.use === "function") {
 
 let last = performance.now();
 let pending = 0;
+let ticks = 0;
 renderer.setAnimationLoop((now: number) => {
   pending = Math.min(pending + now - last, 300);
   last = now;
-  for (; pending >= TICK_MS; pending -= TICK_MS) tick(robot);
+  const step = TICK_MS / robot.speed;
+  for (; pending >= step; pending -= step) {
+    tick(robot);
+    if (!latching()) latched = null;
+    if (++ticks % 2) continue; // arrows repeat every second tick
+    if (held && !latched && now - held.since > HOLD_DELAY) arrow(held.key);
+    driveOn();
+  }
 
   const { clientWidth: width, clientHeight: height } = canvas;
   renderer.setPixelRatio(devicePixelRatio);

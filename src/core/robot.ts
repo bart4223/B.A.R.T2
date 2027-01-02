@@ -1,5 +1,5 @@
 // State of the robot: position, rotation foot, arm and the labyrinth around it
-import { HOME, atTarget, eta, lineA, normalize, stepJoint, stepTowards } from "./joints.ts";
+import { HOME, STEP_JOINT, atTarget, eta, lineA, snapStep, stepJoint, stepTowards } from "./joints.ts";
 import { BALL_RADIUS, PUT_DISTANCE, above, grip, underRobot, world, type Spot } from "./ball.ts";
 import type { Box } from "./collision.ts";
 import { ROBOT_RADIUS, blocked, deepest, type Obstacle } from "./labyrinth.ts";
@@ -13,6 +13,7 @@ export const STEP_TRANSLATION = 2;
 export const STEP_ROTATION = 0.05;
 export const FOOT_IN = 4;
 export const FOOT_OUT = 20;
+export const REST_TICKS = 17; // turning and joints pause about half a second at 0, 90, 180 and 270 degrees
 
 export interface Robot {
   x: number;
@@ -20,20 +21,22 @@ export interface Robot {
   heading: number; // radians, PI/2 = +Y
   foot: number; // length of the foot leg, FOOT_IN ... FOOT_OUT
   footMotion: "extending" | "retracting" | null;
+  rest: number; // ticks left of the pause after turning onto a right angle by hand
   joints: number[];
   homing: boolean;
   ball: Spot; // where the ball lies, ignored while it is carried
   carrying: boolean;
   // way of the arm while it grips: the ball changes hands at pose number gripAt
   task: { action: "take" | "put"; path: number[][]; next: number; gripAt: number; spot: Spot } | null;
+  speed: number; // factor on all movements, the timer runs this much faster
   avoid: boolean; // move the arm around the robot and the ball
   chassis: Box[];
   walls: Obstacle[]; // the loaded labyrinth, empty without one
 }
 
 export function createRobot(chassis: Box[] = [], avoid = false, walls: Obstacle[] = []): Robot {
-  return { x: 0, y: 0, heading: Math.PI / 2, foot: FOOT_IN, footMotion: null, joints: [...HOME], homing: false,
-    ball: { x: 55, y: 40 }, carrying: false, task: null, avoid, chassis, walls };
+  return { x: 0, y: 0, heading: Math.PI / 2, foot: FOOT_IN, footMotion: null, rest: 0, joints: [...HOME], homing: false,
+    ball: { x: 55, y: 40 }, carrying: false, task: null, speed: 1, avoid, chassis, walls };
 }
 
 // A new robot in a labyrinth: as near to the middle as it fits, the ball on a free spot beside it
@@ -83,12 +86,18 @@ export function turn(robot: Robot, direction: 1 | -1): void {
     robot.footMotion = "extending";
     return;
   }
-  robot.heading = normalize(robot.heading + direction * STEP_ROTATION);
+  if (robot.rest > 0) return;
+  const step = snapStep(robot.heading, direction, STEP_ROTATION);
+  robot.heading = step.angle;
+  if (step.onMark) robot.rest = Math.round(REST_TICKS * robot.speed); // the pause does not get shorter
 }
 
 export function moveJoint(robot: Robot, index: number, direction: 1 | -1): void {
-  if (isBusy(robot)) return;
-  robot.joints[index] = stepJoint(index, robot.joints[index], direction);
+  if (isBusy(robot) || robot.rest > 0) return;
+  const angle = stepJoint(index, robot.joints[index], direction);
+  // at a limit nothing moves and there is nothing to pause for
+  if (angle !== robot.joints[index] && snapStep(robot.joints[index], direction, STEP_JOINT).onMark) robot.rest = Math.round(REST_TICKS * robot.speed); // the pause does not get shorter
+  robot.joints[index] = angle;
 }
 
 // Back to the home position. Returns why that is not possible.
@@ -152,6 +161,7 @@ export function putDown(robot: Robot): string | null {
 
 // Advances the automatic movements by one timer tick
 export function tick(robot: Robot): void {
+  if (robot.rest > 0) robot.rest--;
   if (robot.footMotion === "extending") {
     robot.foot++;
     if (robot.foot >= FOOT_OUT) robot.footMotion = null;

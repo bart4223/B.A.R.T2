@@ -55,9 +55,19 @@ export function isAllowed(index: number, angle: number): boolean {
   }
 }
 
+const QUARTER = Math.PI / 2;
+
+// A step by hand that would reach or pass a right angle ends exactly on it
+export function snapStep(angle: number, direction: 1 | -1, step: number): { angle: number; onMark: boolean } {
+  const quarters = angle / QUARTER;
+  const mark = direction > 0 ? Math.floor(quarters + 1e-6) + 1 : Math.ceil(quarters - 1e-6) - 1;
+  if (direction * (mark - quarters) * QUARTER <= step + 1e-9) return { angle: (((mark % 4) + 4) % 4) * QUARTER, onMark: true };
+  return { angle: normalize(angle + direction * step), onMark: false };
+}
+
 // One manual step. At a limit the joint stays where it is.
 export function stepJoint(index: number, angle: number, direction: 1 | -1): number {
-  const next = normalize(angle + direction * STEP_JOINT);
+  const next = snapStep(angle, direction, STEP_JOINT).angle;
   return isAllowed(index, next) ? next : angle;
 }
 
